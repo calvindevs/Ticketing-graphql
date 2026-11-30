@@ -27,6 +27,30 @@ This project uses **two AI coding agents interchangeably**: OpenCode and Antigra
 - [ ] `docs/STATUS.md` §7 Session Handoff rewritten
 - [ ] Learning logs in `learning/` are updated if a concept was explored
 
+## Git Workflow — Branch Per Change
+
+`main` is **read-only for both agents**. Every change lands through a branch and a PR that the student merges personally. An agent must never commit or merge to `main`.
+
+**Naming:** `<type>/[day-NN-]<slug>`
+
+| Type | Use for | Example |
+| :--- | :--- | :--- |
+| `feature` | roadmap work that adds behaviour | `feature/day-04-graphql-tickets` |
+| `fix` | correcting broken behaviour | `fix/day-06-null-role` |
+| `docs` | documentation only | `docs/day-03-status-sync` |
+| `chore` | tooling, dependencies, config | `chore/reverb-env` |
+
+`<slug>` is lowercase kebab-case describing the change, not the file names. The `day-NN` segment is optional: include it when the work maps to one roadmap day; omit it for small corrections. The day number answers *when*, the slug answers *what* — the slug always wins when they disagree.
+
+**Rules**
+
+1. Never commit to `main`. Create the branch first, then edit.
+2. One branch = one reviewable idea = one PR. Do not bundle a Day 4 feature with a Day 3 doc fix.
+3. A documentation correction for an already-merged day gets its own `docs/...` branch and is merged immediately — `main` must never carry a false `STATUS.md`.
+4. Update `docs/STATUS.md` in the same branch as the code it describes.
+5. Delete the branch after merge; the PR preserves the history.
+6. Record the active branch in `docs/STATUS.md` §7 **Branch** field when you stop.
+
 ## Project Documentation — Read Before Coding
 
 The `docs/` directory is the source of truth for this product. Read the relevant files **before** implementing, reviewing, or estimating any feature. Never invent requirements that contradict them.
