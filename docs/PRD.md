@@ -1,144 +1,395 @@
-# Product Requirements Document (PRD) — Real-Time Ticketing System
+# Product Requirements Document (PRD) — Enterprise School Helpdesk & Asset Ticketing System
 
 | Metadata | Detail |
 | :--- | :--- |
-| **Nama Produk** | Real-Time Ticketing & Support System |
-| **Versi Dokumen** | 1.0 |
+| **Nama Produk** | Enterprise School Helpdesk & Asset Ticketing System |
+| **Konteks** | Studi kasus arsitektur kompleks untuk laporan akhir Praktik Kerja Lapangan (PKL), metode pengembangan **Incremental Development** |
+| **Versi Dokumen** | 2.0 (migrasi dari sistem ticketing sederhana — versi 1 diarsipkan di `docs/archive/PRD-v1-sistem-tiket-sederhana.md`) |
 | **Status** | Ready for Development |
-| **Tech Stack** | Laravel (Backend), Lighthouse GraphQL, Laravel Reverb (WebSocket), Vue 3 + Pinia + Tailwind CSS (Frontend), MySQL |
-| **Referensi UI** | `docs/UI_SPECIFICATION.md` |
+| **Tech Stack** | Laravel 12, GraphQL (Lighthouse), MySQL, Laravel Sanctum + OTP email, Queue/Worker; Laravel Reverb + Laravel Echo; Vue 3 + TypeScript, Tailwind CSS, Apollo Client, GraphQL Code Generator |
+| **Dokumen terkait** | `docs/ARCHITECTURE.md` (arsitektur & sequence diagram), `docs/DATABASE.md` (ERD), `docs/API_SPEC.md` (kontrak GraphQL), `docs/UI_SPECIFICATION.md` (UI), `docs/ROADMAP.md` (5 inkremen), `docs/STATUS.md` (progres, daftar `[ASUMSI]`, pertanyaan terbuka) |
+
+> **Aturan pemakaian dokumen ini:** setiap topik hanya dimiliki satu file (prinsip anti-tumpang tindih). PRD memiliki aturan bisnis, role, lifecycle, SLA, parameter teknis, dan matriks hak akses. Dokumen lain merujuk ke sini dan tidak menyalin ulang.
 
 ---
 
 ## 1. Latar Belakang & Tujuan Produk
 
 ### 1.1 Masalah yang Diselesaikan
-Proses penanganan kendala (*issue/support*) sering terhambat karena komunikasi yang terpisah antara pelapor (*User*), koordinator (*Admin*), dan tim teknis (*Agent*), serta kurangnya transparansi progres pengerjaan.
+
+Sistem ticketing lama (3 role: User/Admin/Agent) hanya menutup alur pelaporan–penugasan–penyelesaian sederhana. Kebutuhan nyata sebuah sekolah jauh lebih kompleks:
+
+* Penanganan kendala tersebar antara **Tim IT Support** dan **Sarpras** dengan triase yang belum terstruktur, sehingga SLA tidak terukur dan tiket saling menumpuk.
+* Tidak ada pemisahan wewenang: satu "Admin" memegang triase, penugasan, verifikasi, sekaligus pengaturan sistem.
+* Orang tua / pihak luar **tidak punya kanal resmi** untuk melapor, sehingga pengaduan masuk lewat kanal tidak terkontrol dan rawan iseng/spam yang mengganggu antrean teknisi.
+* Tidak ada pengukuran performa layanan (response/resolution time), riwayat aset, maupun jejak audit untuk pertanggungjawaban.
 
 ### 1.2 Tujuan Utama
-Membangun aplikasi *ticketing system* berbasis web yang terintegrasi dengan komunikasi *real-time* bergaya WhatsApp, pelacakan *milestone* pengerjaan, notifikasi instan, dan ekspor laporan tiket ke PDF—dengan pemisahan hak akses dan ruang obrolan yang jelas untuk 3 peran (*User*, *Admin*, *Agent*).
+
+Membangun aplikasi *helpdesk & asset ticketing* berbasis web yang:
+
+1. Melayani **4 role internal** (login + verifikasi OTP email) dan **Public Guest Portal** tanpa akun.
+2. Menerapkan **siklus tiket enterprise** dengan SLA per prioritas, eskalasi, dan moderasi spam.
+3. Menyediakan **komunikasi real-time per tiket** (chat + Internal Note) via WebSocket privat.
+4. Mengelola **aset & ruangan** beserta riwayat kerusakan, **audit trail** komprehensif, **penjadwalan** pengerjaan, **analitik**, dan **export PDF**.
+
+### 1.3 Model Pengembangan
+
+Proyek dikembangkan dengan **Incremental Development** dalam 5 inkremen (detail, jam, dan Definition of Done di `docs/ROADMAP.md`). Setiap inkremen menghasilkan sistem yang berjalan dan dapat didemokan.
 
 ---
 
-## 2. Peran Pengguna (*User Roles & Permissions*)
+## 2. Tech Stack (Wajib Konsisten di Seluruh Dokumen)
 
-| Role | Tanggung Jawab Utama | Hak Akses Utama |
-| :--- | :--- | :--- |
-| **User** | Melaporkan kendala dan memantau progres penyelesaian tiket. | Membuat tiket, melihat tiket miliknya, *chat* dengan Admin (`user_admin`), melihat *milestone* (*read-only*), menerima notifikasi, dan *export* PDF tiket miliknya. |
-| **Admin** | Melakukan triase tiket masuk, mendelegasikan tugas, mengatur *milestone*, dan memverifikasi hasil kerja. | Melihat semua tiket, menerima & menugaskan tiket ke Agent, mengelola *milestone* (CRUD & centang selesai), *chat* terpisah dengan User (`user_admin`) dan Agent (`agent_admin`), menyetujui penyelesaian (`resolved`), dan *export* PDF. |
-| **Agent** | Mengeksekusi masalah teknis yang ditugaskan oleh Admin. | Melihat tiket yang ditugaskan kepadanya, *chat* internal dengan Admin (`agent_admin`), memantau *milestone*, dan mengajukan penyelesaian tiket ke Admin (`pending_review`). |
+| Lapisan | Teknologi |
+| :--- | :--- |
+| Backend | **Laravel 12**, **GraphQL via Lighthouse** (`nuwave/lighthouse`), **MySQL**, **Laravel Sanctum** (cookie/session SPA) + **OTP email**, **Queue/Worker** (driver `database` [ASUMSI: cukup untuk skala satu server & tanpa biaya infra tambahan; Redis dapat menyusul]) |
+| Autentikasi | Laravel Fortify + Sanctum cookie/session (keputusan 2026-11-24) **+ verifikasi OTP email 2 langkah** |
+| Real-time | **Laravel Reverb** + **Laravel Echo**, private channel per tiket **`ticket.{id}`**; GraphQL untuk query/mutation, **broadcasting untuk event real-time** (pesan chat, notifikasi) |
+| Frontend | **Vue 3 + TypeScript**, **Tailwind CSS**, **Apollo Client** (`@vue/apollo-composable`) [ASUMSI: dipilih atas urql karena integrasi composable & dokumentasi lebih matang], **GraphQL Code Generator** (tipe TypeScript dari schema) |
+| Web push | `laravel-notification-channels/webpush` (VAPID, `minishlink/web-push`) + service worker [ASUMSI: library push standar Laravel; hanya dipakai Inkremen 5] |
+| PDF | `barryvdh/laravel-dompdf` (keputusan 2026-11-24) |
+| Kalender | `@fullcalendar/vue3` [ASUMSI: komponen kalender Vue paling umum; versi awal cukup daftar jadwal + validasi bentrok] |
+| Chart | `chart.js` + `vue-chartjs` [ASUMSI: ringan dan cukup untuk 1 rekap dashboard] |
 
 ---
 
-## 3. Alur Kerja Sistem (*End-to-End Workflow* & *State Machine*)
+## 3. Peran Pengguna (*Roles & Access Model*)
 
-Setiap tiket memiliki siklus status yang ketat untuk mencegah perubahan status yang tidak sah:
+### 3.1 Empat Role Internal (Terverifikasi OTP Email)
 
-1. **`open` (Pembuatan Tiket oleh User):**
-   * User mengisi formulir pembuatan tiket (`judul`, `deskripsi`, `priority`).
-   * Sistem otomatis membuat nomor tiket unik (misal: `TK-202611-001`), membuat ruang obrolan `user_admin`, dan mengirim notifikasi ke semua Admin.
-2. **`in_progress` (Penerimaan & Penugasan oleh Admin):**
-   * Admin meninjau tiket masuk, menerima tiket, dan memilih *Agent* yang bertugas.
-   * Sistem mengisi `admin_id` dan `agent_id`, mengubah status tiket menjadi `in_progress`, membuat ruang obrolan kedua `agent_admin`, serta mengirim notifikasi ke Agent dan User.
-   * Admin membuat daftar *milestone* pengerjaan sebagai panduan teknis.
-3. **`pending_review` (Pengajuan Selesai oleh Agent):**
-   * Agent mengerjakan kendala sambil berkoordinasi dengan Admin melalui *tab* `Agent Chat`.
-   * Setelah selesai, Agent menekan tombol **"Ajukan Selesai"** (*Apply to Admin*).
-   * Status tiket berubah menjadi `pending_review` dan sistem mengirim notifikasi ke Admin.
-4. **`resolved` / `closed` (Verifikasi & Penyelesaian oleh Admin):**
-   * Admin memeriksa hasil kerja Agent dan menandai *milestone* yang relevan sebagai selesai.
-   * Jika sesuai, Admin mengubah status tiket menjadi `resolved` (atau mengembalikannya ke `in_progress` jika perlu revisi), lalu menginformasikan penyelesaian kepada User melalui *tab* `User Chat`.
+| Role (enum) | Nama | Tanggung Jawab Utama | Hak Akses Ringkas |
+| :--- | :--- | :--- | :--- |
+| `super_admin` | **Super Admin** | Master data, kebijakan, moderasi, audit | Kelola pengguna & role, kategori, ruangan, aset, kebijakan SLA; moderasi tiket tamu/spam; audit log penuh; analitik & export PDF |
+| `supervisor` | **Supervisor / Dispatcher** | Triase & pengawasan SLA | Triase kategori & prioritas, assign/reassign teknisi, monitoring SLA/overdue, penjadwalan pengerjaan, verifikasi tiket masuk |
+| `technician` | **Technician / Agent** (divisi IT Support & Sarpras) | Eksekusi penanganan | Menangani tiket yang ditugaskan, chat real-time, menulis Internal Note, jadwal pengerjaan di kalender, log perbaikan aset |
+| `requester` | **Internal Requester** (Guru, Siswa, Staf TU) | Pelapor & pemantau | Membuat tiket dengan pilihan ruangan & aset, chat real-time per tiket, memantau jadwal & status, notifikasi real-time, rating kepuasan (CSAT) |
+
+### 3.2 Public Guest Portal (Tanpa Akun)
+
+Khusus **Orang Tua / pihak luar**. Tidak memiliki kredensial; mengakses lewat alur 3 layar ringan (Submit → Receipt → Track) dengan verifikasi kode tiket + kontak. Akses ini **dipisahkan tuntas** dari sistem internal (lihat §4.3.6 dan `docs/API_SPEC.md` §8).
+
+### 3.3 Use Case per Role (Diagram)
+
+```mermaid
+flowchart LR
+  subgraph SA["Super Admin"]
+    SA1[Kelola master data<br/>pengguna, role, ruangan, kategori, aset]
+    SA2[Kelola kebijakan SLA]
+    SA3[Moderasi tiket tamu/spam]
+    SA4[Membaca audit log penuh]
+    SA5[Analitik & export PDF]
+  end
+
+  subgraph SUP["Supervisor / Dispatcher"]
+    SUP1[Triase kategori & prioritas]
+    SUP2[Assign / reassign teknisi]
+    SUP3[Monitoring SLA & overdue]
+    SUP4[Penjadwalan pengerjaan]
+    SUP5[Verifikasi / tutup / buka ulang tiket]
+  end
+
+  subgraph TECH["Technician"]
+    T1[Menangani tiket]
+    T2[Chat real-time per tiket]
+    T3[Menulis Internal Note]
+    T4[Jadwal pengerjaan di kalender]
+    T5[Log perbaikan aset]
+  end
+
+  subgraph REQ["Internal Requester"]
+    R1[Membuat tiket dengan ruangan & aset]
+    R2[Chat real-time per tiket]
+    R3[Memantau status & jadwal]
+    R4[Rating kepuasan CSAT]
+  end
+
+  subgraph GUEST["Public Guest (tanpa akun)"]
+    G1[Submit pengaduan publik]
+    G2[Menerima kode tiket]
+    G3[Lacak status via kode tiket]
+    G4[Balasan terbatas]
+  end
+
+  SA3 -. memoderasi .-> G1
+  SUP1 -. menindaklanjuti .-> R1
+  SUP2 -. menugaskan .-> T1
+  T1 -. memberi kabar .-> R3
+```
 
 ---
 
 ## 4. Spesifikasi Fitur Fungsional
 
 ### 4.1 Autentikasi & Otorisasi
-* Autentikasi memakai **Laravel Fortify + Laravel Sanctum** dalam mode **cookie/session (SPA)** — *bukan* token `Authorization: Bearer`.
-  * `POST /login` dan `POST/GET /logout` ditangani endpoint REST Fortify (`config/fortify.php`: `'views' => false`, halaman login dibuat di Vue).
-  * Inisialisasi CSRF melalui `GET /sanctum/csrf-cookie`; sesi cookie kemudian dipakai oleh *request* GraphQL, REST *endpoint* PDF, dan otorisasi *private channel* WebSocket.
-* *Route guard* pada Vue Router untuk mengarahkan pengguna ke *dashboard* masing-masing (`/user/...`, `/admin/...`, `/agent/...`).
 
-### 4.2 Manajemen Tiket & Filter
-* **Pembuatan Tiket (User):** Input judul tiket, deskripsi masalah, dan pemilihan prioritas (`low`, `medium`, `high`).
-* **Pencarian & Filter (Semua Role):** Pencarian berdasarkan nomor/judul tiket (`Cari Tiket`), filter berdasarkan `status`, `priority`, dan rentang tanggal (`date`).
-* **Analitik Dashboard (Admin & Agent):** Kartu ringkasan metrik (*Open*, *In Progress*, *Pending Review*, *Resolved*), grafik tren tiket, dan distribusi status.
+* **Login 2 langkah** untuk 4 role internal: password (Fortify) → **kode OTP email** → sesi cookie Sanctum (bukan `Authorization: Bearer`).
+* `login`/`logout` memakai endpoint REST Fortify; OTP request/verify (jalur REST atau mutation — lihat `docs/API_SPEC.md`); hanya `me` yang menjadi query GraphQL utama sesi.
+* Route guard Vue Router per role; penamaan rute lengkap dimiliki oleh `docs/UI_SPECIFICATION.md` §2.3 (`/admin/…` super_admin, `/supervisor/…`, `/technician/…`, `/requester/…`), guest portal di route publik tanpa guard sesi (`/pengaduan`, `/pengaduan/terkirim`, `/lacak`).
+* Otorisasi wajib di **tiga permukaan**: GraphQL (policy/directive), WebSocket (`routes/channels.php` untuk `ticket.{id}` dan `App.Models.User.{id}`), dan endpoint REST (upload lampiran, export PDF, endpoint publik). Rincian di `docs/ARCHITECTURE.md` §8.
 
-### 4.3 Real-Time Chat ala WhatsApp (GraphQL + Laravel Reverb)
-* **Pemisahan Ruang Obrolan:**
-  * `user_admin`: Hanya dapat diakses oleh User pembuat tiket dan Admin yang menangani.
-  * `agent_admin`: Hanya dapat diakses oleh Admin dan Agent yang ditugaskan (percakapan internal tidak terlihat oleh User).
-* **Fitur Interaktif Real-Time:**
-  * Pengiriman pesan teks (dan lampiran opsional) melalui GraphQL *mutation* `sendMessage` yang memicu *broadcast* ke Laravel Reverb *private channel* (`conversation.{id}`).
-  * *Typing indicator* (*"Sedang mengetik..."*) menggunakan fitur *whisper* Laravel Echo tanpa membebani *database*.
-  * *Read receipts* (penanda pesan sudah dibaca / `read_at`) yang diperbarui otomatis saat jendela *chat* aktif.
+### 4.2 Public Guest Portal — Alur 3 Layar
 
-### 4.4 Manajemen Milestone
-* Admin dapat menambahkan, mengubah, dan menandai *milestone* selesai pada suatu tiket.
-* Agent dapat melihat *checklist milestone* sebagai acuan pengerjaan sebelum menekan **Ajukan Selesai**.
-* User dapat memantau progres *milestone* secara *read-only* untuk transparansi status pengerjaan.
+| Layar | Route (usulan) | Isi & Perilaku |
+| :--- | :--- | :--- |
+| **1. Form Pengaduan Publik** | `/pengaduan` | Input identitas siswa (nama + kelas) + kontak (email/telepon) + judul + deskripsi + lampiran (≤3 file, lihat §5.3). Proteksi anti-spam: honeypot + rate limiting (§5.2). Tiket masuk status **Pending Verification** dengan kode tiket unik. |
+| **2. Halaman Bukti & Kode Tiket** | `/pengaduan/terkirim` | Menampilkan **kode tiket unik** + ringkasan laporan + instruksi menyimpan kode. Kode hanya disimpan *hashed* di server [ASUMSI: mencegah pembocoran seluruh kode tiket bila tabel terbaca]. |
+| **3. Halaman Lacak Status** | `/lacak` | Verifikasi ringan: **kode tiket + kontak** → timeline status sederhana (hanya status umum, tanpa SLA, tanpa Internal Note, tanpa data internal) + komunikasi terbatas (balasan terbatas, dibatasi jumlah & panjangnya) [ASUMSI: polling ±60 detik, tamu tidak memakai sesi sehingga tidak berhak atas channel privat WebSocket]. |
 
-### 4.5 Sistem Notifikasi Real-Time
-* Menggunakan kombinasi penyimpanan *database* (riwayat lonceng notifikasi di *top header*) dan *broadcast* via Laravel Reverb (`App.Models.User.{id}`).
-* Pemicu notifikasi: Tiket baru masuk (ke Admin), tiket ditugaskan (ke Agent), pesan baru masuk (ke lawan bicara), Agent mengajukan selesai (ke Admin), dan status tiket selesai / *milestone* diperbarui (ke User).
+**Moderasi & anti-spam (alur admin):**
 
-### 4.6 Export Laporan Tiket ke PDF
-* Tersedia tombol **Export PDF** pada detail tiket dan tabel manajemen tiket.
-* Dihasilkan melalui *endpoint* terproteksi (`GET /api/tickets/{id}/export-pdf`) yang merender dokumen PDF berisi informasi tiket, identitas pelapor/admin/agent, daftar *milestone* beserta waktu penyelesaian, dan ringkasan status akhir.
+1. Semua tiket tamu (dan tiket internal) masuk **Pending Verification** terlebih dahulu.
+2. Supervisor / Super Admin memilih: **Verifikasi** → `Open` (masuk antrean triase) atau **Tolak sebagai spam/iseng** → `Rejected-Spam` (dengan alasan).
+3. Tiket `Rejected-Spam` **tidak pernah masuk antrean teknisi** dan tidak menghitung SLA, sehingga antrean & SLA teknisi tidak terganggu.
+4. Super Admin dapat memulihkan salah moderasi: `Rejected-Spam` → `Open`.
+
+### 4.3 Ticket Lifecycle
+
+#### 4.3.1 Diagram Status (State Diagram)
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending_verification: Submit (requester / tamu)
+    pending_verification --> open: Verifikasi (supervisor / super_admin)
+    pending_verification --> rejected_spam: Tolak spam (supervisor / super_admin)
+    rejected_spam --> open: Pulihkan (super_admin)
+    open --> assigned: Assign teknisi (supervisor)
+    assigned --> scheduled: Jadwalkan (supervisor / technician)
+    assigned --> in_progress: Mulai kerja (technician)
+    scheduled --> in_progress: Mulai kerja (technician)
+    in_progress --> pending: Tahan (technician)
+    pending --> in_progress: Lanjut (technician)
+    in_progress --> resolved: Ajukan selesai (technician)
+    in_progress --> escalated: Eskalasi L1 (technician)
+    pending --> escalated: Eskalasi (supervisor)
+    escalated --> in_progress: Tangani kembali (supervisor)
+    escalated --> resolved: Selesai (supervisor / technician)
+    resolved --> reopened: Buka ulang (requester / supervisor / super_admin)
+    resolved --> closed: Tutup manual (supervisor / super_admin)
+    resolved --> closed: Auto-close 72 jam (sistem)
+    closed --> reopened: Buka ulang (super_admin)
+    reopened --> open: Triase ulang (supervisor)
+    open --> closed: Batal (requester)
+    assigned --> closed: Batal (requester)
+    closed --> [*]
+```
+
+#### 4.3.2 Matriks Transisi Status (Siapa Boleh Mengubah Apa)
+
+Aturan ini **divalidasi di sisi server** — bukan sekadar tombol disembunyikan di UI.
+
+| # | Dari | Aksi | Role yang Berhak | Ke | Catatan |
+| :--: | :--- | :--- | :--- | :--- | :--- |
+| 1 | *(baru)* | Submit tiket internal | `requester` | `pending_verification` | Otomatis membuat chat per tiket |
+| 2 | *(baru)* | Submit pengaduan publik | Tamu (tanpa akun) | `pending_verification` | Kode tiket unik diterbitkan |
+| 3 | `pending_verification` | Verifikasi / terima | `supervisor`, `super_admin` | `open` | SLA mulai berjalan |
+| 4 | `pending_verification` | Tolak sebagai spam/iseng | `supervisor`, `super_admin` | `rejected_spam` | Wajib diisi alasan |
+| 5 | `rejected_spam` | Pulihkan salah moderasi | `super_admin` | `open` | |
+| 6 | `open` | Assign teknisi | `supervisor` | `assigned` | Wajib memilih teknisi & divisi |
+| 7 | `assigned` | Jadwalkan pengerjaan | `supervisor`, `technician` | `scheduled` | Validasi bentrok jadwal & jam KBM |
+| 8 | `assigned` | Mulai kerja langsung | `technician` (yang ditugaskan) | `in_progress` | |
+| 9 | `scheduled` | Mulai kerja | `technician` (yang ditugaskan) | `in_progress` | |
+| 10 | `in_progress` | Tahan (tunggu pihak ketiga/komponen/pelapor) | `technician` | `pending` | **SLA berhenti** |
+| 11 | `pending` | Lanjut pengerjaan | `technician` | `in_progress` | SLA berjalan lagi |
+| 12 | `in_progress` | Ajukan selesai | `technician` | `resolved` | Wajib diisi catatan penyelesaian |
+| 13 | `in_progress` | Eskalasi Level 1 | `technician` | `escalated` | Naik ke Supervisor |
+| 14 | `pending` | Eskalasi | `supervisor` | `escalated` | |
+| 15 | `escalated` | Tangani kembali / delegasikan | `supervisor` | `in_progress` | |
+| 16 | `escalated` | Selesai | `supervisor`, `technician` | `resolved` | |
+| 17 | `resolved` | Buka ulang | `requester`, `supervisor`, `super_admin` | `reopened` | Wajib alasan |
+| 18 | `resolved` | Tutup manual | `supervisor`, `super_admin` | `closed` | |
+| 19 | `resolved` | **Auto-close oleh sistem** | Sistem | `closed` | 72 jam tanpa `reopened` [ASUMSI: 72 jam memberi pelapor waktu memberi rating/membuka ulang tanpa menghambat penutupan laporan] |
+| 20 | `closed` | Buka ulang | `super_admin` | `reopened` | Khusus kasus banding; tercatat di audit log |
+| 21 | `reopened` | Triase ulang | `supervisor` | `open` | Kembali ke antrean triase |
+| 22 | `pending_verification`, `open`, `assigned` | Batalkan tiket | `requester` | `closed` | Sebelum pengerjaan dimulai; wajib alasan |
+
+Transisi lain yang tidak tercantum **wajib ditolak backend** dengan pesan error yang jelas.
+
+#### 4.3.3 Kondisi `Escalated` (Naik ke Siapa)
+
+| Level | Dari → Ke | Pemicu |
+| :--- | :--- | :--- |
+| **Level 1** | Technician → **Supervisor / Dispatcher** | Teknisi menilai butuh kewenangan/keahlian lintas divisi, atau menemui hambatan yang tidak dapat diselesaikan sendiri |
+| **Level 2** | Supervisor → **Super Admin** | SLA terlampaui berat (lebih dari 200% resolution time), butuh keputusan kebijakan/anggaran, atau konflik lintas divisi [ASUMSI: ambang 200% agar eskalasi tidak terlalu sensitif terhadap SLA ketat `Critical`] |
+| **Otomatis** | Sistem → `escalated` | Resolution time terlampaui 200% pada status `in_progress`/`pending`, sistem menaikkan `escalation_level` dan mengirim notifikasi [ASUMSI] |
+
+Tiket `escalated` selalu terlihat di dasbor Supervisor dan Super Admin, dengan penanda level eskalasi.
+
+#### 4.3.4 Kondisi `Reopened` & Auto-Close
+
+* **`Reopened`**: pelapor merasa masalah belum selesai, atau verifikasi menemukan hasil tidak sesuai. Selalu wajib alasan, selalu tercatat di audit log, dan mengembalikan tiket ke `Open` (triase ulang) — bukan langsung ke `In Progress`, agar beban kerja ulang terlihat oleh supervisor.
+* **Auto-Close**: `Resolved` → `Closed` otomatis setelah **72 jam** tanpa `Reopened` [ASUMSI]. Auto-close memicu notifikasi penutupan ke pelapor. Rating CSAT hanya dapat diisi sebelum `Closed`.
+
+#### 4.3.5 Prioritas & SLA
+
+| Prioritas | Response Time | Resolution Time | Contoh Kasus |
+| :--- | :--- | :--- | :--- |
+| `low` | 8 jam kerja | 3 hari kerja | Permintaan umum, kerusakan minor non-mendesak |
+| `medium` | 4 jam kerja | 2 hari kerja | Gangguan sebagian yang mengganggu satu unit kerja |
+| `high` | 2 jam kerja | 1 hari kerja | Gangguan yang menghambat kegiatan belajar mengajar |
+| `critical` | 30 menit | 4 jam kerja | Jaringan/sistem inti sekolah mati total, ujian/kegiatan massal terhambat |
+
+*(Seluruh nilai = [ASUMSI]: disusun agar `Critical` menuntut respons cepat namun tetap realistis untuk kapasitas satu sekolah dengan tim kecil; kebijakan dapat diubah lewat tabel `sla_policies` tanpa deploy.)*
+
+**Aturan penghitungan SLA:**
+
+1. **Response Time** dihitung sejak tiket masuk `Open` sampai aksi pertama dari teknisi/supervisor (pesan pertama di chat atau perubahan status apa pun).
+2. **Resolution Time** dihitung sejak `Open` sampai `Resolved`.
+3. **SLA berhenti (pause)** selama status **`Pending`** (menunggu pihak ketiga/komponen/pelapor) dan **`Pending Verification`** (belum diverifikasi). Pause dicatat sebagai `sla_paused_at` sehingga waktu tunggu moderasi/pelapor tidak menyalahkan teknisi.
+4. SLA **tetap berjalan** pada `Assigned`, `Scheduled`, `In Progress`, dan `Escalated`.
+5. Countdown SLA ditampilkan real-time di UI (`SlaCountdown`); saat mendekati 100% tampil peringatan, saat lewat tampil **overdue alert** + notifikasi ke supervisor. Nilai default SLA dapat dikelola Super Admin melalui `sla_policies`.
+
+### 4.4 Chat Real-Time per Tiket
+
+* **Satu ruang chat per tiket**, diakses lewat private channel **`ticket.{id}`** (berbeda dengan sistem lama yang memakai 2 ruang `user_admin`/`agent_admin`).
+* Pesan berflag **`is_internal`** = **Internal Note**: tersembunyi sepenuhnya dari `requester` maupun tamu — baik di UI maupun di payload broadcast/channel.
+* Fitur: pengiriman pesan via GraphQL mutation, **lampiran file** (§5.3), *typing indicator* (Echo whisper, tanpa baris database), dan *read receipts*.
+* Tamu **tidak memakai chat WebSocket**; komunikasi tamu = balasan terbatas di halaman Track (§4.2.3).
+* Kriteria penerimaan: pesan tampil di layar penerima **< 1 detik tanpa reload halaman**.
+
+### 4.5 Notifikasi Real-Time
+
+* Dua channel Laravel notification: **`database`** (riwayat lonceng notifikasi) + **`broadcast`** ke `App.Models.User.{id}` (toast in-app).
+* Pemicu: tiket baru masuk (Supervisor & Super Admin), tiket diverifikasi (Requester), penugasan/penggantian teknisi (Technician), pesan baru (partisipan), perubahan status (pelapor), SLA mendekati/lewat batas (Supervisor & Super Admin), auto-close (Requester), tiket `Escalated` (Supervisor & Super Admin).
+* **Versi awal: in-app saja.** Browser push (VAPID/service worker) adalah **Inkremen 5 / future work**.
+
+### 4.6 Integrasi Email (OTP)
+
+* Kode OTP dikirim lewat **queue worker** agar request tidak menunggu SMTP.
+* Parameter lengkap lihat **§5.1**.
+
+### 4.7 Penjadwalan & Kalender
+
+* Supervisor/Technician menetapkan jadwal eksekusi per tiket (`ticket_schedules`: teknisi, waktu mulai, waktu selesai).
+* **Validasi bentrok:** (a) jadwal teknisi yang sama tidak boleh overlap; (b) tidak boleh bentrok dengan **jam KBM** pada ruang terkait (`kbm_slots`) [ASUMSI: data jam KBM diinput sebagai master sederhana; integrasi jadwal otomatis dari aplikasi sekolah adalah future work].
+* **Versi awal: daftar jadwal + validasi bentrok.** Tampilan mingguan penuh dengan drag-drop adalah future work.
+
+### 4.8 Asset & Location Management
+
+* Master **ruangan** (`rooms`) dan **aset** (`assets`) dengan kode aset unik, kategori, ruangan, kondisi, dan status.
+* Tiket dapat terikat pada **ruangan dan/atau aset**, sehingga tersedia **riwayat kerusakan per barang/ruangan** (`asset_logs`) siap ditampilkan di halaman detail aset/ruangan.
+* Technician mencatat **log perbaikan** (kondisi sebelum → sesudah, catatan) saat menangani tiket aset.
+
+### 4.9 Audit Trail Komprehensif
+
+* Setiap aksi penting tercatat di `audit_logs` (actor, aksi, objek polimorfik, diff perubahan, IP, user agent): perubahan status, assign/reassign, perubahan prioritas & SLA, moderasi, perubahan master data, akses export PDF, buka ulang setelah `Closed`.
+* Penulisan lewat mekanisme **after-commit/queue** agar tidak membebani request [ASUMSI]; kebijakan retensi lihat `docs/DATABASE.md` §5.
+* Hanya Super Admin yang membaca audit log penuh.
+
+### 4.10 Analytics Dashboard & Export PDF
+
+* **Versi awal:** satu rekap dashboard analitik (metrik utama + 1 grafik tren + distribusi status/prioritas) dan **satu template PDF** rekapitulasi tiket.
+* Metrik minimal: jumlah tiket baru, rata-rata response/resolution time, persentase pencapaian SLA, tiket overdue, beban per teknisi.
+* Ekspor PDF melalui endpoint REST terproteksi `GET /api/tickets/{id}/export-pdf` (dan rekap periodik) yang **menjalankan policy sendiri**.
+* Drill-down analitik lanjutan & template PDF kustom = future work.
+
+### 4.11 Rating Kepuasan (CSAT)
+
+* Diberikan `requester` **satu kali** saat status `Resolved` (sebelum `Closed`): rating bintang 1–5 + komentar singkat opsional.
+* **Versi dasar** pada Inkremen 3; analitik CSAT lanjutan = future work.
 
 ---
 
-## 5. Rancangan Arsitektur & Skema Database
+## 5. Parameter Teknis Wajib
 
-### 5.1 Arsitektur Komunikasi
-* **Query & Mutation (CRUD):** Vue 3 (`@vue/apollo-composable`) $\leftrightarrow$ Laravel (`nuwave/lighthouse` GraphQL).
-* **Real-Time Events:** Laravel Events (`ShouldBroadcast`) $\rightarrow$ Laravel Reverb Server $\rightarrow$ Vue 3 (`laravel-echo`).
-* **Binary File Download:** Vue 3 (Axios `blob`) $\rightarrow$ Laravel REST Controller (`barryvdh/laravel-dompdf` — keputusan 2026-11-24).
+Semua nilai di bawah adalah **[ASUMSI]** yang diusulkan sebagai default masuk akal — silakan ditinjau dan disesuaikan; seluruhnya dirancang agar mudah diubah tanpa mengubah kode (konfigurasi/tabel).
 
-### 5.2 Tabel Utama Database
-1. **`users`**: `id`, `name`, `email`, `password`, `role` (`user`, `admin`, `agent`), `avatar_url`, `timestamps`.
-2. **`tickets`**: `id`, `ticket_number` (unique), `user_id`, `admin_id` (nullable), `agent_id` (nullable), `title`, `description`, `priority` (`low`, `medium`, `high`), `status` (`open`, `in_progress`, `pending_review`, `resolved`, `closed`), `resolved_at` (nullable), `timestamps`.
-3. **`ticket_milestones`**: `id`, `ticket_id`, `created_by`, `title`, `description` (nullable), `status` (pending, completed), `due_date` (nullable), `completed_at` (nullable), `timestamps`.
-4. **`conversations`**: `id`, `ticket_id`, `type` (`user_admin`, `agent_admin`), `timestamps`.
-5. **`messages`**: `id`, `conversation_id`, `sender_id`, `body`, `attachment_url` (nullable), `read_at` (nullable), `timestamps`.
-6. **`notifications`**: Tabel bawaan Laravel untuk menyimpan payload notifikasi dan status `read_at`.
+### 5.1 Parameter OTP Email
 
----
+| Parameter | Nilai Default [ASUMSI] | Alasan |
+| :--- | :--- | :--- |
+| Panjang kode | **6 digit angka** | Standar umum, cukup kuat dengan batas percobaan |
+| Masa berlaku | **5 menit** | Cukup untuk membuka email, singkat untuk membatasi jendela serangan |
+| Maksimal percobaan | **5 percobaan** lalu kode hangus | Mencegah brute force 6 digit |
+| Cooldown kirim ulang | **60 detik** | Mencegah flood email |
+| Penyimpanan | **Hashed** (`code_hash`) | Kode tidak pernah tersimpan plaintext |
+| Rate limit email | **3 kirim/menit** dan **10 kirim/jam** per alamat | Mencegah abuse pengiriman |
+| Pengiriman | Via **queue worker** | Request login tidak menunggu SMTP |
 
-## 6. Spesifikasi API GraphQL (Ringkasan Kontrak)
+### 5.2 Rate Limiting Form Tamu
 
-* **Queries:**
-  * `me`: Mengambil profil dan `role` pengguna aktif.
-  * `tickets(search, status, priority, dateFrom, dateTo)`: Mengambil daftar tiket sesuai hak akses *role* (dengan paginasi).
-  * `ticket(id)`: Mengambil detail tiket lengkap dengan relasi `milestones` dan `conversations`.
-  * `dashboardStats`: Mengambil angka metrik dan distribusi status untuk kartu *dashboard*.
-* **Mutations:**
-  * `createTicket(input)`: Membuat tiket baru (Role: `user`).
-  * `assignTicket(ticketId, agentId)`: Menerima tiket dan menugaskan ke Agent (Role: `admin`).
-  * `createMilestone(ticketId, input)`, `updateMilestone(milestoneId, input)`, `deleteMilestone(milestoneId)` & `toggleMilestone(milestoneId)`: Mengelola *milestone* (Role: `admin`).
-  * `submitTicketCompletion(ticketId, notes)`: Mengajukan penyelesaian ke Admin (Role: `agent`).
-  * `resolveTicket(ticketId)` / `reopenTicket(ticketId)`: Verifikasi akhir penyelesaian tiket (Role: `admin`).
-  * `sendMessage(conversationId, body)`: Mengirim pesan *chat* dan memicu *broadcast* Reverb.
-  * `markConversationAsRead(conversationId)`: Menandai seluruh pesan belum terbaca sebagai terbaca.
+| Parameter | Nilai Default [ASUMSI] | Alasan |
+| :--- | :--- | :--- |
+| Per IP | **3 submit/jam**, **15 submit/hari** | Menahan bot/serangan massal dari satu sumber |
+| Per identitas siswa | **1 tiket aktif per kategori per 24 jam** | Menahan spam berulang tanpa memblokir laporan tulus |
+| Honeypot field | **Aktif** | Menangkap bot tanpa mengganggu manusia |
+| Endpoint publik GraphQL | **10 request/menit per IP** | Endpoint publik jauh lebih ketat daripada internal (60/menit) |
+| Respons saat kena limit | Pesan error yang jelas + Retry-After | UX yang bisa dimengerti pengguna awam |
 
----
+### 5.3 Batas Ukuran & Tipe Lampiran
 
-## 7. Kebutuhan Non-Fungsional & Kriteria Penerimaan (*Acceptance Criteria*)
-
-* **Keamanan & Privasi:**
-  * *Agent* dan *User* tidak dapat mengakses *channel* atau membaca pesan dari percakapan yang bukan haknya (divalidasi di GraphQL Policy dan `routes/channels.php`).
-  * Validasi transisi status tiket berjalan di sisi *server* (*backend*), bukan hanya disembunyikan di tombol UI.
-* **Performa Real-Time:**
-  * Pesan *chat* dan notifikasi baru tampil di layar penerima dalam waktu $< 1$ detik tanpa perlu memuat ulang halaman (*page reload*).
-* **Konsistensi UI:**
-  * Seluruh tampilan mengikuti token warna (`#0f172a`, `#f1f5f9`, `#ffffff`, `#2563eb`, `#3b82f6`, `#93c5fd`, `#e0f2fe`) dan tata letak yang didefinisikan pada `docs/UI_SPECIFICATION.md`.
+| Parameter | Nilai Default [ASUMSI] | Alasan |
+| :--- | :--- | :--- |
+| Gambar | `jpg`, `jpeg`, `png`, `webp` — maks **5 MB/file** | Cukup untuk foto dari HP |
+| Dokumen | `pdf`, `docx`, `xlsx` — maks **10 MB/file** | Cukup untuk laporan/skema jaringan |
+| Per pesan chat | Maks **5 file** | Menjaga performa broadcast & storage |
+| Per submit tamu | Maks **3 file** | Menahan abuse dari pihak luar |
+| Per tiket | Total maks **50 MB** | Menjaga kuota storage sekolah |
+| Upload | Endpoint **REST terpisah** `POST /api/attachments` (bukan lewat GraphQL) [ASUMSI: validasi MIME + ukuran lebih jelas dan tidak membebani resolver] | |
 
 ---
 
-## 8. Tahapan Rilis (*Milestones* Pengembangan)
+## 6. Matriks Hak Akses (Role × Fitur)
 
-1. **Phase 1 — Foundation & Auth:** Setup Laravel, Lighthouse GraphQL, Reverb, migrasi *database*, dan sistem login 3 *role*.
-2. **Phase 2 — Core Ticketing & Milestones:** Implementasi pembuatan tiket, *assign agent*, *state machine* status, dan CRUD *milestone*.
-3. **Phase 3 — Real-Time Chat Engine:** Integrasi Laravel Echo di Vue 3, *private channel* `user_admin` & `agent_admin`, *typing indicator*, dan *read receipts*.
-4. **Phase 4 — Notifications & PDF Export:** Lonceng notifikasi *real-time* dan generator dokumen PDF tiket.
-5. **Phase 5 — QA & Polishing:** Pengujian skenario lintas *role* secara bersamaan dan penyempurnaan responsivitas UI.
+Keterangan: **✓** penuh, **◐** terbatas/scope tertentu, **✗** tidak berhak.
+
+| Fitur / Aksi | Super Admin | Supervisor | Technician | Requester | Tamu |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Submit tiket internal | ✗ | ✗ | ✗ | **✓** | — |
+| Submit pengaduan publik | — | — | — | — | **✓** |
+| Verifikasi / tolak (moderasi) tiket | **✓** | **✓** | ✗ | ✗ | ✗ |
+| Assign / reassign teknisi | **✓** | **✓** | ✗ | ✗ | ✗ |
+| Mengubah prioritas | **✓** | **✓** | ✗ | ✗ | ✗ |
+| Menetapkan/mengubah kebijakan SLA | **✓** | ✗ | ✗ | ✗ | ✗ |
+| Mengubah status (sesuai matriks §4.3.2) | **✓** | **✓** | **◐** (tiket miliknya) | **◐** (batal, buka ulang) | ✗ |
+| Chat per tiket | **✓** | **✓** | **✓** (tiket miliknya) | **✓** (tiket miliknya) | **◐** (balasan terbatas via Track) |
+| Menulis Internal Note | **✓** | **✓** | **✓** | ✗ | ✗ |
+| Membaca Internal Note | **✓** | **✓** | **✓** | ✗ | ✗ |
+| Penjadwalan di kalender | **✓** | **✓** | **◐** (miliknya) | **◐** (melihat jadwal miliknya) | ✗ |
+| Kelola pengguna & role | **✓** | ✗ | ✗ | ✗ | ✗ |
+| Kelola ruangan, kategori, aset | **✓** | **◐** (read + usulan) | **◐** (log perbaikan) | ✗ | ✗ |
+| Melihat riwayat kerusakan aset/ruangan | **✓** | **✓** | **✓** | ✗ | ✗ |
+| Audit log penuh | **✓** | ✗ | ✗ | ✗ | ✗ |
+| Analitik dashboard | **✓** | **✓** | **◐** (miliknya) | ✗ | ✗ |
+| Export PDF | **✓** | **✓** | **◐** (tiket miliknya) | **◐** (tiket miliknya) | ✗ |
+| Rating CSAT | ✗ | ✗ | ✗ | **✓** (sekali, saat `Resolved`) | ✗ |
+| Melihat status ringkas miliknya | — | — | — | — | **✓** (via kode tiket) |
+
+---
+
+## 7. Kebutuhan Non-Fungsional & Kriteria Penerimaan
+
+* **Keamanan & Privasi**
+  * Internal Note dan SLA **tidak pernah** bocor ke `requester` maupun tamu (di UI, query, maupun payload broadcast).
+  * Validasi transisi status & otorisasi di **sisi server** pada ketiga permukaan (GraphQL, WebSocket channel, REST).
+  * Endpoint publik terpisah, tanpa introspeksi GraphQL di produksi [ASUMSI].
+* **Performa**
+  * Pesan chat & notifikasi tampil **< 1 detik** tanpa reload.
+  * Query daftar tiket & chat memakai pagination + eager loading (anti N+1) — detail di `docs/ARCHITECTURE.md` §10.
+* **Ketersediaan Increment**
+  * Setiap inkremen berakhir dengan sistem yang **berjalan dan dapat didemokan** (lihat `docs/ROADMAP.md`).
+* **Konsistensi UI**
+  * Seluruh tampilan memakai token warna tetap: `#0f172a`, `#f1f5f9`, `#ffffff`, `#2563eb`, `#3b82f6`, `#93c5fd`, `#e0f2fe` (`docs/UI_SPECIFICATION.md`).
+* **Jejak Audit**
+  * Semua aksi pada §4.9 tercatat dan dapat dibaca kembali oleh Super Admin.
+
+---
+
+## 8. Batasan Cakupan: Versi Awal vs Future Work
+
+| Fitur | Versi awal (dikerjakan) | Future work (ditandai, tidak dikejar) |
+| :--- | :--- | :--- |
+| Notifikasi | In-app (database + toast) | Browser push VAPID/service worker (Inkremen 5) |
+| Kalender | Daftar jadwal + validasi bentrok jadwal/jam KBM | Tampilan minggu/bulan drag-drop, sinkronisasi jadwal sekolah otomatis |
+| Analytics & PDF | Satu rekap dashboard + satu template PDF | Drill-down analitik, template kustom, ekspor berkala otomatis |
+| Audit log / CSAT / riwayat aset | Versi dasar (catat, tampilkan sederhana) | Analitik audit lanjutan, tren CSAT, prediksi kerusakan aset |
+| Escalasi | Level 1–2 + aturan otomatis sederhana | Notifikasi multi-channel, runbook per kategori |
+
+Prioritas pengerjaan, risiko, dan daftar fitur yang dipotong lebih dahulu bila waktu mepet ada di `docs/ROADMAP.md` §Risiko.
+
+---
+
+## 9. Catatan Asumsi & Pertanyaan Terbuka
+
+* Seluruh penanda **`[ASUMSI]`** di dokumen ini terkumpul rapi di `docs/STATUS.md` §Asumsi untuk ditinjau dalam satu tempat.
+* **Pertanyaan terbuka** (misalnya konfirmasi hapusnya modul *milestone* sistem lama, ambang eskalasi otomatis, dan detail komunikasi tamu) dikumpulkan di `docs/STATUS.md` §Pertanyaan Terbuka.

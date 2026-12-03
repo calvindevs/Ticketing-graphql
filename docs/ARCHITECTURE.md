@@ -1,283 +1,443 @@
-# Architecture — Real-Time Ticketing System
+# Architecture — Enterprise School Helpdesk & Asset Ticketing System
 
-> **Purpose:** Tell an agent *where code belongs* and *how a request travels*, so it does not have to re-discover the structure each session.
-> **Scope:** This describes the **target** architecture from `docs/PRD.md` §5. Sections marked ⚠️ **NOT BUILT** do not exist in the code yet.
-> **Current state:** see `docs/STATUS.md`.
-
----
-
-## 1. High-Level Diagram
-
-```
-┌───────────────────────────  frontend/  ────────────────────────────┐
-│  Vue 3 + TypeScript + Pinia + Vue Router + Tailwind CSS            │
-│                                                                    │
-│  Apollo Client (@vue/apollo-composable)      laravel-echo + ws     │
-│        │  GraphQL query/mutation                │  subscribe       │
-└────────┼────────────────────────────────────────┼──────────────────┘
-         │ HTTPS                                  │ WebSocket (Reverb)
-         ▼                                        ▼                   
-┌────────────────────────────  backend/  ────────────────────────────┐
-│  Laravel 12                                                        │
-│                                                                    │
-│  /graphql ─► Lighthouse ─► Resolver ─► Policy ─► Eloquent ─► DB    │
-│                                   (authorization)                  │
-│                                                                    │
-│  GraphQL mutation ─► Eloquent event ─► Event (ShouldBroadcast)     │
-│                                                              │     │
-│                                                              ▼     │
-│                                   Reverb server ─► broadcast       │
-│                                   channels (private)  events       │
-│                                   notifications table (database)   │
-│                                                                    │
-│  GET /api/tickets/{id}/export-pdf ─► DOMPDF ─► PDF download        │
-└────────────────────────────────────────────────────────────────────┘
-```
-
-Three separate transports, per PRD §5.1:
-
-| Transport | Purpose | Libraries |
-| :--- | :--- | :--- |
-| GraphQL over HTTPS | All reads and writes (CRUD) | `nuwave/lighthouse` ↔ `@vue/apollo-composable` |
-| WebSocket | Chat messages, typing, read receipts, notifications | `laravel/reverb` ↔ `laravel-echo` + `pusher-js` |
-| REST over HTTPS | Binary file download (PDF), because GraphQL returns JSON not bytes | Laravel Controller ↔ Axios with `responseType: 'blob'` |
-
-**Rule:** never return a PDF through GraphQL, and never return a list of tickets through REST. Keep each transport to its purpose.
+> **Tujuan dokumen:** Menjelaskan *arsitektur target* sistem helpdesk & asset ticketing enterprise — jalur data, batas komponen, otorisasi, state machine, dan strategi optimasi — sebagai bab perancangan laporan Praktik Kerja Lapangan (PKL) dengan metode Incremental Development.
+>
+> **Scope:** Dokumen ini **tidak** mendefinisikan kebutuhan produk, skema tabel, kontrak GraphQL, maupun jadwal. Rujuk:
+>
+> | Dokumen | Peran |
+> | :--- | :--- |
+> | `docs/PRD.md` | Kebutuhan produk, matriks transisi status & matriks hak akses (§6), kriteria penerimaan (§7) |
+> | `docs/DATABASE.md` | Skema tabel, index, foreign key |
+> | `docs/API_SPEC.md` | Kontrak GraphQL detail (query/mutation/field) |
+> | `docs/ROADMAP.md` | Jadwal inkremen, keputusan arsitektur binding (§0) |
+> | `docs/UI_SPECIFICATION.md` | Design token & layout (sumber tunggal warna/ukuran) |
+> | `docs/STATUS.md` | Kondisi kode terkini, keputusan terbuka |
+>
+> Penanda **[ASUMSI]** menandai default keputusan yang belum ditetapkan pengguna, disertai alasan singkat dalam kurung.
 
 ---
 
-## 2. Repository Layout
+## 1. Diagram Arsitektur Tingkat Tinggi
 
+```mermaid
+flowchart LR
+    subgraph Client["Browser (SPA)"]
+        Vue["Vue 3 + TypeScript<br/>Tailwind CSS"]
+        Apollo["Apollo Client<br/>(@vue/apollo-composable)"]
+        Echo["Laravel Echo<br/>(WebSocket client)"]
+        Vue --> Apollo
+        Vue --> Echo
+    end
+
+    subgraph Web["Laravel 12 (Backend)"]
+        Lighthouse["Lighthouse<br/>(GraphQL server)"]
+        Policy["Policy / Middleware<br/>(Otorisasi)"]
+        Eloquent["Eloquent ORM"]
+        RestUpload["REST: Upload Lampiran<br/>/api/attachments"]
+        RestPdf["REST: Export PDF<br/>/api/tickets/{id}/export-pdf"]
+        RestGuest["REST: Submit Tamu<br/>/api/public/tickets [ASUMSI]"]
+        GuestGql["Endpoint Tamu<br/>/graphql/public"]
+        Queue["Queue Worker<br/>driver: database [ASUMSI]"]
+    end
+
+    subgraph Realtime["Realtime Server"]
+        Reverb["Laravel Reverb<br/>WebSocket server"]
+    end
+
+    subgraph Data["Data Layer"]
+        MySQL[(MySQL)]
+        Storage[("Storage Lampiran<br/>public disk / S3 [ASUMSI]")]
+        Jobs[("Tabel jobs / failed_jobs")]
+    end
+
+    subgraph Workers["Worker (proses terpisah)"]
+        OtpMail["Email OTP"]
+        Notif["Notifikasi Database + Broadcast"]
+        PdfGen["Generate PDF (DomPDF)"]
+    end
+
+    Apollo -- "HTTPS: /graphql (sesi web)" --> Lighthouse
+    Apollo -- "HTTPS: /graphql/public (tanpa sesi)" --> GuestGql
+    Lighthouse --> Policy --> Eloquent --> MySQL
+
+    Echo -- "WSS: channel privat ticket.{id}<br/>dan App.Models.User.{id}" --> Reverb
+    Reverb --> Eloquent
+    Eloquent -. "broadcast event" .-> Reverb
+
+    Vue -- "HTTPS multipart (REST)" --> RestUpload --> Storage
+    Vue -- "HTTPS (REST)" --> RestPdf --> PdfGen
+    Vue -- "HTTPS multipart (REST, tamu tanpa sesi)" --> RestGuest --> Eloquent
+
+    Lighthouse -.-> Jobs
+    Queue --> Jobs
+    Queue --> OtpMail
+    Queue --> Notif
+    Queue --> PdfGen
+    OtpMail --> MySQL
 ```
-Ticketing/
-├── AGENTS.md                  # Behavior rules + docs index (read first)
-├── README.md
-├── docs/                      # Specification — source of truth
-│   ├── PRD.md                 # Requirements, roles, state machine, GraphQL contract
-│   ├── ROADMAP.md             # 26-day plan + §0 binding architecture decisions
-│   ├── UI_SPECIFICATION.md    # Design tokens, layout, per-role pages
-│   ├── STATUS.md              # Where we are now + next actions
-│   ├── ARCHITECTURE.md        # This file
-│   ├── DATABASE.md            # Detailed schema reference aligned with PRD §5.2
-│   └── LEARNING_RULES.md      # Mentor/student rules
-├── learning/                  # Shared learning logs (mistakes, concepts, questions, review)
-├── backend/                   # Laravel 12
-│   ├── graphql/schema.graphql # Single schema file (Lighthouse convention here)
-│   ├── app/
-│   │   ├── Models/            # Eloquent models
-│   │   ├── GraphQL/           # ⚠️ NOT BUILT — custom resolvers if directives are not enough
-│   │   ├── Policies/          # ⚠️ NOT BUILT — per-model authorization
-│   │   ├── Events/            # ⚠️ NOT BUILT — ShouldBroadcast events
-│   │   ├── Notifications/     # ⚠️ NOT BUILT — database + broadcast channels
-│   │   └── Http/Controllers/  # REST only (PDF export)
-│   ├── database/migrations/   # ⚠️ only framework defaults exist
-│   ├── routes/
-│   │   ├── web.php            # SPA catch-all + REST PDF endpoint
-│   │   ├── channels.php       # ⚠️ NOT BUILT — WebSocket channel authorization
-│   │   └── console.php
-│   └── config/                # ⚠️ lighthouse.php not published yet
-└── frontend/                  # Vue 3 + Vite + TypeScript
-    ├── src/
-    │   ├── main.ts            # App entry — currently mounts HelloWorld
-    │   ├── App.vue
-    │   ├── router/            # ⚠️ NOT BUILT — role guards live here
-    │   ├── stores/            # ⚠️ NOT BUILT — Pinia
-    │   ├── apollo/            # ⚠️ NOT BUILT — Apollo Client setup
-    │   ├── echo/              # ⚠️ NOT BUILT — Laravel Echo setup
-    │   ├── components/        # MetricCard, ChatBox, MilestonePanel, ...
-    │   ├── views/             # Per-role pages
-    │   └── graphql/           # ⚠️ NOT BUILT — .graphql documents / typed operations
-    └── vite.config.ts
-```
 
-> **Layout:** `backend/` (Laravel) and `frontend/` (Vue 3) sit side by side at the repo root. There is no `apps/` wrapper.
-
-### Where does new code go? Quick map
-
-| You are adding… | Put it in |
-| :--- | :--- |
-| A field or relationship readable via API | `backend/graphql/schema.graphql` |
-| Authorization beyond what a directive can express | `backend/app/Policies/` + a `@can`/`@policy` directive in the schema |
-| A status change with side effects | Domain logic in the model / a dedicated class — **not** in the resolver |
-| A new table | `backend/database/migrations/` + `backend/app/Models/` |
-| A real-time event | `backend/app/Events/` (implements `ShouldBroadcast`) |
-| A WebSocket permission rule | `backend/routes/channels.php` |
-| A notification | `backend/app/Notifications/` with `channels: ['database', 'broadcast']` |
-| PDF rendering | `backend/app/Http/Controllers/` + a Blade view in `resources/views/` |
-| A new page | `frontend/src/views/` + a route in `frontend/src/router/` |
-| Reusable UI | `frontend/src/components/` |
-| Shared client state (current user, filters) | `frontend/src/stores/` (Pinia) |
-| A GraphQL operation used by the client | `frontend/src/graphql/` |
+**Prinsip:** GraphQL adalah pintu utama untuk *baca/tulis data*; REST hanya untuk hal yang tidak cocok di GraphQL (upload lampiran, export PDF, dan submit tiket tamu **[ASUMSI]** — multipart + rate limit per IP); WebSocket hanya untuk *event real-time*, bukan sumber data.
 
 ---
 
-## 3. Ticket State Machine (PRD §3)
+## 2. Tiga Jalur Transport
 
-This is the single most important domain rule. It is **server-enforced**, never merely hidden in the UI (PRD §7).
-
-```
-              ┌───────────────────────────────────────────┐
-              │                                           │
-              ▼                                           │
-  User creates ──► open ──► in_progress ──► pending_review ──► resolved
-  (createTicket)    │           ▲   │            ▲              │
-                    │           │   │            │              │
-                    │           │   └── Agent    │              │
-                    │           │   submits      │              │
-                    │           │   completion   │              │
-                    │           │               │              │
-                    │      Admin reopens ────────┘              │
-                    │      (reopenTicket)                      │
-                    │                                          │
-                    └──────────────────────────────────────────┘
-                       Admin may also set: closed (NO TRIGGER DEFINED — STATUS.md D7)
-```
-
-| Transition | Trigger | Who may do it | New status |
+| Aspek | GraphQL / HTTPS | WebSocket / Reverb | REST / HTTPS |
 | :--- | :--- | :--- | :--- |
-| Create | `createTicket` | `user` (creator) | `open` |
-| Accept & assign | `assignTicket` | `admin` | `in_progress` — also fills `admin_id`, `agent_id`, creates `agent_admin` conversation |
-| Submit for review | `submitTicketCompletion` | `agent` (assigned) | `pending_review` |
-| Verify | `resolveTicket` | `admin` | `resolved` |
-| Send back | `reopenTicket` | `admin` | `in_progress` |
-| Close | ❌ **undefined** | ? | `closed` |
+| **Tujuan** | Query & mutation data terstruktur (tiket, chat, notifikasi, dashboard) | Event real-time: pesan chat, typing indicator, toast notifikasi, alert SLA | Upload lampiran, export PDF, dan submit tiket tamu — kasus yang butuh *binary stream* / multipart / rate limit per IP |
+| **Library** | `nuwave/lighthouse`, Apollo Client | `laravel/reverb`, `laravel-echo` | Router Laravel (`routes/api.php`), `barryvdh/laravel-dompdf` [ASUMSI] |
+| **Endpoint** | `/graphql` (internal, sesi `web`), `/graphql/public` (tamu) | Channel privat `ticket.{id}` dan `App.Models.User.{id}` | `POST /api/attachments`, `GET /api/tickets/{id}/export-pdf`, `POST /api/public/tickets` **[ASUMSI]** |
 
-> **`closed` is unresolved (STATUS.md D7).** No trigger exists in PRD §3. Do **not** implement a transition into `closed` until the question is answered. The enum value exists in the schema only so that historical data can be read.
+**Aturan "jangan dicampur":**
 
-Any other transition must be rejected by the backend with a clear error, regardless of what the UI shows.
+1. **PDF bukan lewat GraphQL** — response PDF adalah binary; dikirim lewat endpoint REST khusus yang dijaga policy sendiri.
+2. **Daftar tiket bukan lewat REST** — filter, sorting, dan pagination tiket hanya lewat GraphQL agar kontrak tipe tetap satu sumber.
+3. **WebSocket bukan sumber data** — event hanya memicu refetch lewat GraphQL; UI tidak pernah "membaca state" dari payload WebSocket.
+4. **Upload lampiran bukan lewat GraphQL** — multipart/form-data ke REST; hasilkan URL yang kemudian dipakai sebagai field di mutation GraphQL.
+5. **Submit tiket tamu lewat REST** (`POST /api/public/tickets`) **[ASUMSI]** — alami untuk multipart (lampiran) + rate limit per IP; *pelacakan* tamu tetap lewat GraphQL publik (`guestTicket`/`publicTicket`). Alternatif mutation `createPublicTicket` tetap terbuka sebagai Pertanyaan Terbuka (§12.2 / `docs/STATUS.md` §5).
 
 ---
 
-## 4. Data Model & Relationships (PRD §5.2)
+## 3. Struktur Repositori & Peta Penempatan Kode
+
+### 3.1 Folder target
+
+**`backend/`**
 
 ```
-users 1──* tickets (as reporter: user_id)
-users 1──* tickets (as handler: admin_id)
-users 1──* tickets (as worker: agent_id)
-tickets 1──* ticket_milestones
-tickets 1──* conversations
-conversations 1──* messages
-users 1──* messages (sender_id)
-users 1──* notifications (Laravel default)
+backend/
+├── app/
+│   ├── GraphQL/           # Resolvers & DTO (jika memakai class-based resolver Lighthouse)
+│   ├── Models/            # Eloquent: User, Ticket, Message, Attachment, Room, Category, Asset, ...
+│   ├── Policies/          # Policy otorisasi (TicketPolicy, MessagePolicy, ...)
+│   ├── Events/            # Event broadcast (MessageCreated, TicketStatusChanged, ...)
+│   ├── Notifications/     # Notifikasi database/broadcast (dan WebPush pada Increment 5)
+│   ├── Jobs/              # Job queue: kirim OTP, generate PDF, dsb.
+│   ├── Services/          # Domain service (state machine, SLA calculator)
+│   └── Http/Controllers/  # Endpoint REST: upload lampiran, export PDF, gateway publik tamu
+├── graphql/
+│   ├── schema.graphql     # Kontrak skema (single source of truth)
+│   └── queries|mutations/ # Dokumen .graphql per topik (dipakai Code Generator frontend)
+├── routes/
+│   ├── web.php  api.php  channels.php
+├── database/migrations|seeders|factories/
+└── config/                # lighthouse.php, reverb.php, broadcasting.php, queue, ...
 ```
 
-**Two conversation rows per ticket, created at different moments:**
+**`frontend/`**
 
-| Type | Created when | Participants |
+```
+frontend/
+├── src/
+│   ├── apollo/            # Klien Apollo, link http, cache config
+│   ├── echo/               # Koneksi Laravel Echo + channel subscription
+│   ├── components/         # MetricCard, ChatBox, SlaCountdown, TimelineStatus, ...
+│   ├── composables/        # useTicket(), useChat(), useRealtime(), ...
+│   ├── pages/              # Halaman per role (dashboard, ticket list, detail, track, ...)
+│   ├── router/             # vue-router + guard per role
+│   ├── stores/             # Pinia (auth, UI, master data)
+│   ├── graphql/            # Dokumen .graphql hasil generate / codegen output
+│   └── types/              # Tipe TypeScript hasil GraphQL Code Generator
+```
+
+### 3.2 Peta penempatan
+
+| Menambah… | Taruh di… |
+| :--- | :--- |
+| Query/mutation baru | `backend/graphql/schema.graphql` + dokumen `.graphql` terkait (lalu jalankan codegen) |
+| Resolver kustom | `backend/app/GraphQL/` (atau field definisi langsung di skema bila memakai resolver bawaan) |
+| Otorisasi data (baca/tulis) | `backend/app/Policies/` + directive `@can`/`@policy`/`@guard` di skema |
+| Event broadcast real-time | `backend/app/Events/` + tipe channel di `ShouldBroadcast` |
+| Otorisasi channel WebSocket | `backend/routes/channels.php` |
+| Notifikasi (lonceng + toast) | `backend/app/Notifications/` (channel `database` + `broadcast`) |
+| Background job (email OTP, PDF) | `backend/app/Jobs/` |
+| Komponen Vue | `frontend/src/components/` (halaman → `pages/`) |
+| State global | `frontend/src/stores/` (Pinia) |
+| Tipe TypeScript hasil codegen | `frontend/src/types/` (hasil `graphql-codegen`, jangan diedit manual) |
+
+---
+
+## 4. Sequence Diagram: Login OTP Email
+
+```mermaid
+sequenceDiagram
+    actor U as Pengguna
+    participant V as Form Login (Vue 3)
+    participant B as Backend Laravel (Fortify)
+    participant Q as Queue Worker
+    participant M as Mail Server
+    participant DB as MySQL
+
+    U->>V: isi email + password
+    V->>B: POST /login (JSON)
+    B->>B: verifikasi kredensial (hash)
+    alt kredensial tidak valid
+        B-->>V: 422 validation error
+    end
+    B->>DB: simpan status "OTP required" untuk user
+    B->>Q: dispatch job KirimOtpEmail
+    Q->>M: kirim kode 6 digit (hashed di DB)
+    Note over B,DB: Kode 6 digit angka, masa berlaku 5 menit,<br/>maksimal 5 percobaan, cooldown resend 60 detik [ASUMSI]
+    B-->>V: tampilkan form verifikasi OTP
+    U->>V: isi kode OTP
+    V->>B: POST /otp/verify
+    B->>DB: cocokkan hash + cek expired & percobaan
+    alt kode sesuai
+        B->>DB: buat sesi cookie Sanctum (guard web)
+        B-->>V: sukses → redirect per role
+        V->>V: redirect dashboard: super_admin / supervisor /<br/>technician / requester
+    else kode salah / kadaluarsa
+        B-->>V: 422 + sisa percobaan / cooldown
+    end
+```
+
+**Catatan limit:**
+
+- Kode **6 digit angka**, berlaku **5 menit**, **maksimal 5 percobaan**, **cooldown resend 60 detik**, disimpan **hashed**, dikirim lewat **queue** — seluruh konfigurasi ini **[ASUMSI]** (belum ditetapkan pengguna).
+- Sesi memakai **cookie/session Sanctum mode SPA** (keputusan 2026-11-24), bukan token bearer.
+
+---
+
+## 5. Sequence Diagram: Chat Real-Time per Tiket
+
+Satu ruang chat per tiket (`ticket.{id}`), tanpa tabel `conversations`. Flag `is_internal` membedakan pesan biasa dan **Internal Note** yang tersembunyi dari requester dan tamu.
+
+```mermaid
+sequenceDiagram
+    actor A as Technician / Requester
+    participant CB as ChatBox (Vue)
+    participant G as GraphQL /graphql
+    participant P as Policy & Eloquent
+    participant DB as MySQL
+    participant E as Event MessageCreated
+    participant R as Reverb
+    participant L as Listener Echo (recipient)
+
+    A->>CB: ketik pesan (+ lampiran terlampir)
+    CB->>G: mutation sendMessage(ticketId, body, isInternal, attachmentUrls)
+    G->>P: cek partisipasi tiket (MessagePolicy)
+    P->>DB: cek user termasuk participant ticket
+    alt bukan partisipan
+        P-->>CB: 403 FORBIDDEN
+    end
+    P->>DB: insert into messages (is_internal, ...)
+    P->>E: broadcast MessageCreated to ticket.{id}
+    E->>R: kirim event ke channel privat
+    R->>L: MessageCreated(payload)
+    L->>CB: tambah bubble pesan (tanpa refetch)
+    R->>DB: (sinkron) penulisan notifikasi via queue
+    Note over DB: Antrian queue → notifikasi database + broadcast<br/>ke App.Models.User.{id} untuk pelapor [ASUMSI]
+```
+
+**Rincian yang disisipkan:**
+
+1. **Penanda `is_internal`** — field boolean pada `messages`; `MessagePolicy` menyaring isi payload: user non-partisipan atau requester tidak pernah menerima field `isInternal = true`. Internal Note tampil dengan label khusus di UI dan **tidak pernah** dikirim ke channel milik tamu.
+2. **Lampiran** — diunggah lebih dulu lewat endpoint REST upload, hasilkan URL, lalu URL tersebut dikirim sebagai argumen mutation `sendMessage`. Objek lampiran dibuat oleh backend saat menyimpan pesan.
+3. **Typing indicator** — via Echo *whisper* (`whisper('typing')`), tidak pernah menyimpan apa pun ke database.
+4. **Read receipts** — penanda terbaca diperbarui lewat mutation GraphQL ringan; perubahan state-nya ikut dipancarkan ke channel `ticket.{id}`.
+5. **Antrian notifikasi ke pelapor** — setelah pesan tersimpan, job queue menulis notifikasi ke tabel `notifications` (lonceng) dan me-broadcast toast ke `App.Models.User.{id}`.
+6. **Tamu tidak memakai WebSocket** (tanpa sesi) — halaman Track melakukan polling ringan tiap **60 detik** **[ASUMSI]**.
+
+---
+
+## 6. Sequence Diagram: Alur Tiket Tamu (Submit → Receipt → Track)
+
+```mermaid
+sequenceDiagram
+    actor G as Tamu (Orang Tua / pihak luar)
+    participant P as Portal Publik (Vue)
+    participant R as POST /api/public/tickets (REST)
+    participant API as /graphql/public
+    participant RL as Rate Limiter & Honeypot
+    participant BE as Backend (Queue Worker)
+    actor S as Supervisor / Super Admin
+    participant DB as MySQL
+
+    G->>P: isi form tiket publik (kategori, deskripsi, lampiran)
+    P->>R: POST /api/public/tickets (multipart, tanpa sesi)
+    R->>RL: cek rate limit per IP + honeypot
+    Note over RL: 3 submit/jam dan 15/hari per IP<br/>1 tiket aktif per kategori per 24 jam per identitas siswa<br/>max 3 lampiran [ASUMSI]
+    RL->>DB: insert tickets status pending_verification<br/>+ kode tiket unik (disimpan hashed)
+    DB-->>R: ticket id + kode tiket (plaintext sekali)
+    R-->>P: Receipt: tampilkan kode tiket untuk disimpan
+    G->>P: halaman Track: isi kode tiket + kontak
+    P->>API: query guestTicket(code, contact)
+    API->>DB: cocokkan hash kode
+    API-->>P: status ringkas tiket
+    P->>API: query publicTicket(id/code)
+    API-->>P: timeline status sederhana + balasan terbatas
+    Note over P,API: Tamu hanya melihat timeline dan balasan publik<br/>tanpa SLA, tanpa Internal Note
+
+    loop Moderasi
+        S->>DB: review tiket masuk
+        alt ditandai spam
+            S->>DB: status → rejected_spam
+        else diverifikasi
+            S->>DB: status → open (triase)
+        end
+    end
+```
+
+**Alur kunci:**
+
+- Submit internal (requester) maupun submit publik (tamu) sama-sama masuk `pending_verification`.
+- **Kode tiket unik** disimpan **hashed**; plaintext hanya ditampilkan sekali di halaman Receipt (dan bisa dikirim ulang via email/WhatsApp — di luar scope dokumen ini).
+- Halaman Track **tanpa sesi**: akses dibuka hanya dengan kombinasi kode tiket + kontak yang cocok.
+- Moderasi oleh `supervisor`/`super_admin`: `pending_verification` → `open` (verifikasi) atau `rejected_spam` (tolak).
+
+---
+
+## 7. Pemisahan Akses Publik vs Internal
+
+| Aspek | Internal (`/graphql`) | Publik (`/graphql/public`) |
 | :--- | :--- | :--- |
-| `user_admin` | ticket is created (`open`) | reporter + admin |
-| `agent_admin` | ticket is assigned (`in_progress`) | admin + agent |
+| Sesi | Guard `web` (cookie Sanctum) wajib | Tanpa sesi sama sekali |
+| Depth limit | 7 | 5 **[ASUMSI]** |
+| Complexity limit | 250 | 100 **[ASUMSI]** |
+| Rate limit | 60 req/menit | 10 req/menit per IP **[ASUMSI]** |
+| Skema | Skema penuh | Skema terpisah/terpotong |
 
-The `agent_admin` room must never be readable by the reporter — this is the core privacy requirement (PRD §4.3, §7).
+**Apa yang boleh diakses tamu** — hanya operasi miliknya sendiri dan dikunci oleh kode tiket:
 
-Enums:
-- `users.role`: `user` | `admin` | `agent`
-- `tickets.priority`: `low` | `medium` | `high`
-- `tickets.status`: `open` | `in_progress` | `pending_review` | `resolved` | `closed`
-- `conversations.type`: `user_admin` | `agent_admin`
+- `POST /api/public/tickets` (submit tiket baru via REST, dijaga rate limit + honeypot) **[ASUMSI]**
+- `guestTicket(code, contact)` (buka akses Track dengan kode tiket + kontak, lalu `publicTicket(id/code)` untuk detail lanjutan)
+- Query detail/timeline tiket yang sudah diverifikasi aksesnya
+- Balasan terbatas pada tiket miliknya (bila diizinkan spesifikasi)
 
-> Follow `docs/DATABASE.md` for the detailed schema. Product behavior and role requirements are defined in `docs/PRD.md`.
+Tidak ada query tiket-milik-orang-lain, tidak ada daftar pengguna, tidak ada laporan dashboard, tidak ada query yang menerima `id` sembarang.
 
----
+**Mengapa SLA dan Internal Note tidak pernah bocor:**
 
-## 5. Authorization — Two Places, Both Mandatory
-
-**How a user is identified:** Laravel Fortify handles `/login`, registration, password reset (headless — `config/fortify.php` has `'views' => false`, and the Vue app renders the login page). Laravel Sanctum provides **cookie/session-based SPA auth** (`$middleware->statefulApi()`, frontend host listed in `SANCTUM_STATEFUL_DOMAINS`). No `Authorization: Bearer` tokens are used for first-party requests. Flow: `GET /sanctum/csrf-cookie` → `POST /login` → subsequent GraphQL/broadcast requests carry the session cookie.
-
-An agent must implement **both** layers. Passing one does not satisfy the requirement.
-
-**Layer 1 — GraphQL (REST-equivalent requests)**
-
-- Resolve *whether this user may perform this operation*.
-- Mechanism: Lighthouse directives (`@can`, `@policy`, `@guard`) backed by Laravel Policies.
-- Applies to every query and mutation in `docs/PRD.md` §6.
-
-**Layer 2 — WebSocket (`routes/channels.php`)**
-
-- Resolve *whether this user may subscribe to this channel*.
-- Channel `conversation.{id}`: only a participant of that conversation's ticket.
-- Channel `App.Models.User.{id}`: only the matching user.
-- Without this layer, any authenticated user can read any chat by guessing an ID.
-
-**Layer 3 — PDF endpoint (REST)**
-
-- `GET /api/tickets/{id}/export-pdf` must run its own policy check before rendering.
-
-Checklist when adding any new data access:
-
-- [ ] Is it behind a policy in the GraphQL layer?
-- [ ] If it is broadcast or subscribable, is the channel authorized?
-- [ ] If it is a REST route, does it check authorization itself?
+1. **Endpoint terpisah** — tamu tidak pernah menyentuh endpoint internal, sehingga field yang hanya ada di skema internal (mis. `slaPolicy`, waktu respons/resolusi) tidak dapat dipanggil sama sekali.
+2. **Root terbatas** — skema publik hanya mengekspos tipe/tiket milik tamu; resolver memverifikasi akses lewat kode tiket setiap request.
+3. **`is_internal` difilter di policy** — pesan Internal Note tidak pernah di-resolve, tidak pernah masuk payload event, dan tidak pernah dikirim ke channel yang bisa diakses tamu (tamu sendiri tidak punya sesi WebSocket).
+4. **Rate limit & complexity rendah** — membatasi upaya enumerasi massal lewat `id`.
 
 ---
 
-## 6. Real-Time Flow (PRD §4.3, §4.5)
+## 8. Otorisasi — Tiga Permukaan, Semuanya Wajib
 
-**Sending a chat message:**
+Setiap permukaan adalah **pertahanan terpisah**; keberhasilan cek di satu permukaan tidak dianggap berlaku di permukaan lain.
 
-```
-Vue ChatBox
-  → Apollo mutation sendMessage(conversationId, body)
-      → Lighthouse resolver
-          → Policy check: sender is a participant?
-          → persist messages row
-          → broadcast MessageSent  ──►  Reverb  ──►  conversation.{id}
-                                                        │
-                                other participants ◄────┘  (Echo listener appends bubble)
+### 8.1 Permukaan 1 — GraphQL (Lighthouse + Policy)
+
+- `@guard(with: ["web"])` untuk query/mutation yang butuh sesi.
+- `@can` / `@policy` untuk cek aksi per-objek (mis. `@can(action: "update", model: "Ticket")`).
+- Rule bisnis (role `super_admin`, `supervisor`, `technician`, `requester`) diekspresikan di **Laravel Policy**, bukan di resolver.
+
+### 8.2 Permukaan 2 — WebSocket (`routes/channels.php`)
+
+```php
+// Channel privat per tiket — hanya partisipan tiket
+Broadcast::channel('ticket.{id}', ...);
+// Channel notifikasi per pengguna — hanya pemilik akun
+Broadcast::channel('App.Models.User.{id}', ...);
 ```
 
-**Typing indicator** is deliberately *not* stored: it uses Echo's `.whisper('typing', ...)` so it never touches the database and leaves no rows behind.
+Channel publik/broadcast tanpa filter **tidak dipakai**; Reverb menolak subscribe yang gagal cek.
 
-**Read receipts:** `markConversationAsRead` mutation sets `read_at` on unread messages, and broadcasts `MessagesRead` so the sender's ticks update live.
+### 8.3 Permukaan 3 — Endpoint REST
 
-**Notifications:** a single Laravel notification class with `channels: ['database', 'broadcast']`:
-- `database` → history for the bell dropdown (persisted, re-readable)
-- `broadcast` → instant toast via `App.Models.User.{id}`
+| Endpoint | Otorisasi wajib |
+| :--- | :--- |
+| Upload lampiran | Sesi `web`/`auth:sanctum` + policy akses ke tiket/pesan terkait |
+| Export PDF per tiket | Policy `view`/`export` atas tiket tersebut |
+| Endpoint publik tamu | Rate limit + verifikasi kode tiket (tanpa sesi) |
 
-Triggers (PRD §4.5): new ticket → admins; assignment → agent; new message → recipient; completion submitted → admin; resolved/milestone updated → reporter.
+Middleware default `api.php` **tidak cukup** — setiap endpoint REST wajib memanggil policy/authorize sendiri.
 
-**Performance acceptance criterion:** message or notification visible on the receiver's screen in **< 1 second without a page reload** (PRD §7).
+### 8.4 Checklist penambahan akses data baru
+
+- [ ] Field/mutation baru didefinisikan di `graphql/schema.graphql` dengan directive `@guard`/`@can`/`@policy`
+- [ ] Policy method ditambahkan di `app/Policies/`
+- [ ] Bila data di-push real-time: channel di `routes/channels.php` diverifikasi ketat (hanya partisipan/pemilik)
+- [ ] Bila ada endpoint REST baru: authorize eksplisit di controller/middleware
+- [ ] Bila data untuk tamu: konfirmasi **tidak** masuk skema `/graphql`, dan tidak bocor via payload event
+- [ ] Ditambahkan tes otorisasi (positif & negatif per role)
 
 ---
 
-## 7. Design Tokens (from `docs/UI_SPECIFICATION.md`)
+## 9. Penguatan State Machine di Server
 
-Use these exact values; do not invent new blues or greys.
+Status tiket adalah **enum 11 nilai** (`pending_verification`, `open`, `assigned`, `scheduled`, `in_progress`, `pending`, `escalated`, `resolved`, `closed`, `reopened`, `rejected_spam`) dan hanya boleh berubah melalui transisi legal.
 
-| Role | Hex | Used for |
+- Validasi berada di **domain service backend** (mis. `TicketTransitionService`) yang dipanggil mutation GraphQL — **bukan** di tombol UI, dan bukan sekadar sembunyikan tombol di frontend.
+- Setiap transisi memeriksa **kombinasi status asal → tujuan dan role pelaku**; transisi ilegal menghasilkan error GraphQL, bukan data yang tersimpan setengah jadi.
+- Tombol UI hanyalah *refleksi* dari matriks: bila server menolak, UI menampilkan penolakan.
+- **Matriks transisi lengkap dan definisi masing-masing status ada di `docs/PRD.md`** — dokumen ini sengaja tidak menyalinnya agar tidak tumpang tindih.
+
+---
+
+## 10. Strategi Optimasi Aplikasi
+
+### 10.1 MySQL
+
+- **Composite index** pada pola query dominan:
+  - `tickets (status, priority, created_at)` — filter dashboard & daftar tiket.
+  - `messages (ticket_id, created_at)` — ambil chat per tiket terbaru.
+- **Eager loading `with()`** pada relasi yang pasti dirender (ticket → category, room, assignee) untuk menghindari N+1.
+- **Batch loader Lighthouse** + directive `@with` pada field relasi yang sering diakses dalam daftar (mis. `User.tickets`) — N+1 di GraphQL tidak terlihat dari query count biasanya, jadi wajib diperiksa dengan debugbar/logs.
+- **Audit log di tabel terpisah** (`audit_logs`), penulisan **via queue / `afterCommit`** agar tidak menambah beban transaksi utama. **Kebijakan retensi [ASUMSI]**: arsipkan/pangkas berkala (mis. > 12 bulan) lewat scheduled command.
+
+### 10.2 GraphQL
+
+- **Depth limit 7 & complexity 250** untuk internal; **depth 5 & complexity 100** untuk publik **[ASUMSI]** — mencegah query pemerasan (deep nesting / fragment berulang).
+- **Pagination**: cursor (Relay) untuk daftar panjang (daftar tiket, riwayat pesan) agar stabil saat data terus bertambah; **offset** untuk dashboard (halaman kecil, stabil).
+- **Skema publik/internal terpisah** (`/graphql` vs `/graphql/public`) — batas permukaan serangan dan kejelasan kontrak.
+- **Upload lampiran via multipart REST terpisah** **[ASUMSI]** — GraphQL tidak menangani binary.
+- **Caching response** bila perlu (master data/lookup kategori & room) pada level Apollo cache dan/atau HTTP cache; data operasional (tiket, chat) tidak di-cache agar selalu segar.
+
+### 10.3 Real-Time & Background Jobs
+
+- **Channel privat per tiket** `ticket.{id}` — bukan channel broadcast publik: hanya partisipan yang menerima event, sekaligus menjadi lapisan otorisasi.
+- Notifikasi toast memakai channel privat `App.Models.User.{id}`.
+- **Queue/Worker driver `database`** **[ASUMSI]** untuk: email OTP, penulisan notifikasi, dan generate PDF — pekerjaan berat tidak menahan request.
+- **Scaling Reverb**: desain awal **satu server (single server)** **[ASUMSI]**; bila tumbuh, jalur eskalasi adalah Redis pub/sub sebagai broadcaster lalu klaster Reverb — di luar kebutuhan saat ini.
+
+### 10.4 Frontend Vue 3
+
+- **Route-level code splitting** (`defineAsyncComponent` / dynamic `import()` per halaman) — bundle awal tetap kecil.
+- **Infinite scroll** untuk chat dan daftar tiket (dipadukan dengan cursor pagination).
+- **Debouncing filter 300 ms** — mencegah request meledak saat mengetik.
+- **Caching master data**: Apollo cache untuk hasil GraphQL + Pinia untuk state sesi/UI — hindari refetch yang tidak perlu.
+- **Optimasi bundle**: tree-shaking Tailwind (purge konten), komponen kalender/chart dimuat lazy (FullCalendar & Chart.js cukup besar).
+
+---
+
+## 11. Design Tokens
+
+Sumber tunggal: **`docs/UI_SPECIFICATION.md`** — tabel ini hanya ringkasan konsistensi.
+
+| Token | Nilai | Peran |
 | :--- | :--- | :--- |
-| Dark sidebar surface | `#0f172a` | Sidebar background, headings, metric numbers |
-| Main canvas | `#f1f5f9` | Page background, **incoming** chat bubbles |
-| Card/modal surface | `#ffffff` | Cards, tables, forms (`rounded-2xl`) |
-| Primary brand & CTA | `#2563eb` | Main buttons, active menu/tab, **outgoing** bubbles |
-| Secondary accent/hover | `#3b82f6` | Button hover, chart lines |
-| Soft outline/border | `#93c5fd` | Focused input border, chart accents |
-| Soft tint/icon badge | `#e0f2fe` | Icon badges, light status badges, table row hover |
+| `slate-900` | `#0f172a` | Teks utama / sidebar gelap |
+| `slate-100` | `#f1f5f9` | Background aplikasi |
+| `white` | `#ffffff` | Permukaan kartu |
+| `blue-600` | `#2563eb` | Aksen utama / aksi |
+| `blue-500` | `#3b82f6` | Aksen sekunder |
+| `sky-300` | `#93c5fd` | Border/hover ringan |
+| `sky-100` | `#e0f2fe` | Background lembut / badge |
 
-Layout: sidebar fixed `240px` dark; main canvas light. Radius: `rounded-2xl` for cards, `rounded-xl` for buttons/inputs. Detail pages split ~65% chat / ~35% milestones.
-
----
-
-## 8. Conventions Worth Following
-
-- **Schema is the contract.** Change `graphql/schema.graphql` first; let Lighthouse generate the plumbing; reach for custom resolvers only when directives cannot express the rule.
-- **State transitions belong in the domain, not the resolver.** A mutation resolver should validate permission and delegate; the transition rules themselves live with the model so they cannot be bypassed by a future REST or queue path.
-- **Never trust the client for status, role, or ownership.** The UI may hide a button; the backend must still refuse the request.
-- **Server-rendered PDF is the only binary path** — everything else is JSON over GraphQL.
-- **Keep `docs/` in sync with code.** If behavior changes, update `PRD.md`/`UI_SPECIFICATION.md`/`STATUS.md` in the same commit.
+**Layout:** sidebar **240px** — radius `rounded-2xl` untuk kartu, `rounded-xl` untuk tombol — rasio halaman detail tiket ± **65% chat : 35% panel** informasi.
 
 ---
 
-## 9. Open Architecture Questions
+## 12. Konvensi & Keputusan Terbuka
 
-**Resolved (2026-11-24):**
+### 12.1 Konvensi penting
 
-* ✅ **Auth stack:** Laravel Fortify + Laravel Sanctum, **cookie/session SPA auth** (not API tokens). `login`/`logout` are Fortify REST endpoints; only `me` is GraphQL. See §5 and `ROADMAP.md` §0.
-* ✅ **MySQL vs SQLite:** MySQL. `.env` still says `sqlite` — switch on Day 1 (`docs/STATUS.md` D1).
-* ✅ **When to install Reverb:** Day 2 (`docs/STATUS.md` D2).
-* ✅ **PDF library:** `barryvdh/laravel-dompdf` (`docs/STATUS.md` D5).
-* ✅ **Tailwind placement:** `frontend/` — the copy in `backend/package.json` is misplaced and should be removed on Day 7 (`docs/STATUS.md` D6).
+1. **Skema GraphQL adalah kontrak** — perubahan kontrak harus lewat `graphql/schema.graphql` dan didokumentasikan; frontend memakai tipe hasil GraphQL Code Generator, bukan tipe tulis-tangan.
+2. **Transisi state di domain service backend** — bukan di komponen UI; server selalu menjadi penentu akhir.
+3. **Jangan percaya client** — semua input divalidasi ulang di server (role, rate limit, milik/tidaknya objek).
+4. **PDF hanya lewat REST** — tidak pernah lewat GraphQL.
+5. **Dokumen `docs/` sinkron dengan kode** — setiap perubahan perilaku memperbarui dokumen terkait di *commit* yang sama.
 
-**Unresolved — do not assume an answer:**
+### 12.2 Keputusan terbuka (dirujuk ke `docs/STATUS.md`)
 
-1. **Status `closed`.** Enum exists, no transition reaches it. Blocked on `docs/STATUS.md` D7. Implement nothing for it until answered.
+- Apakah tabel `conversations` dan `ticket_milestones` **resmi dihapus** dari desain baru (chat 1 ruang per tiket; milestone tidak disebut di spesifikasi baru)?
+- Endpoint submit tamu: REST `POST /api/public/tickets` (default saat ini, **[ASUMSI]**) vs mutation GraphQL `createPublicTicket` — konfirmasi di `docs/STATUS.md` §5 no. 3.
+- Driver queue jangka panjang: **database vs Redis** (database dipakai dulu sebagai default sederhana).
+- Rencana retensi `audit_logs` (durasi & cara pangkasan).
+- Model storage lampiran jangka panjang: disk lokal vs S3-compatible.
+
+> **Catatan:** penanda **[ASUMSI]** beserta alasan singkatnya terdapat pada bagian: 4 (parameter OTP), 5 (polling tamu 60 detik & notifikasi queue), 6 (rate limit form tamu), 7 (limit depth/complexity/rate limit publik), 10.1 (retensi audit log), 10.2 (limit depth/complexity, upload multipart), 10.3 (driver queue database, single server Reverb), dan sebaran lain yang menandai default teknis sebelum keputusan resmi pengguna.

@@ -1,148 +1,181 @@
-# Project Status — Real-Time Ticketing System
+# Project Status — Enterprise School Helpdesk & Asset Ticketing System
 
-> **Purpose:** Answer "where are we, and what is next?" in under a minute.
-> **Rule for agents:** Read this *before* starting work. Update it *in the same commit* that changes the state below.
-> **Handoff:** before you stop, rewrite **§7 Session Handoff** — that is how the other agent (OpenCode or Antigravity) picks up.
-> **Last updated:** 2026-11-30
-
----
-
-## 1. Current Phase
-
-The roadmap is now **4 weeks / 26 days** (`docs/ROADMAP.md`). Current position: **Day 3 complete — Day 4 next.**
-
-| Week | Days | Focus | PRD Phase | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **1** | Day 1–6 | Backend, Auth & GraphQL Core | 1 + 2 | 🟡 In progress — A1–A7 done |
-| **2** | Day 7–13 | Vue 3 foundation, layout, 3 role dashboards | 2 | ⚪ Not started |
-| **3** | Day 14–20 | Real-time chat & ticket detail | 3 | ⚪ Not started |
-| **4** | Day 21–26 | Notifications, PDF export, QA & polish | 4 + 5 | ⚪ Not started |
-
-**Overall: Day 3 done.** MySQL is connected, Fortify + Sanctum cookie auth + Lighthouse `me` query work, Reverb is installed, and all core product tables (`tickets`, `ticket_milestones`, `conversations`, `messages`), Eloquent models/relations, factories, and `TicketSeeder` are in place. GraphQL ticket queries/mutations and state machine validation start on Day 4–5.
+> **Tujuan:** menjawab "kita di mana, langkah berikutnya apa?" dalam waktu kurang dari satu menit.
+> **Aturan agent:** baca file ini *sebelum* mulai kerja. Perbarui dalam **commit yang sama** dengan perubahan yang mengubah kondisi di bawah.
+> **Handoff:** sebelum berhenti, tulis ulang **§7 Session Handoff** — itu cara agent berikutnya (OpenCode atau Antigravity) melanjutkan.
+> **Terakhir diperbarui:** 2026-12-04
 
 ---
 
-## 2. What Actually Exists (verified in code, not from docs)
+## 1. Fase Saat Ini
+
+Spesifikasi sistem enterprise (5 dokumen baru/ditulis ulang) **selesai disusun** pada branch `docs/enterprise-spec-v2`. Posisi: **Langkah 3 (cek konsistensi lintas dokumen) SELESAI — menunggu konfirmasi pengguna atas §4.2/§5 (Langkah 4); implementasi kode BELUM dimulai.**
+
+| Fase | Cakupan | Status |
+| :--- | :--- | :--- |
+| **Spesifikasi v2** | PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPECIFICATION, STATUS | ✅ Selesai ditulis (2026-12-04) |
+| **Persiapan (15 jam)** | Lingkungan, pipeline codegen, pemahaman skema | ⚪ Belum dimulai |
+| **Increment 1 (45 jam)** | Auth OTP, master data, RBAC | ⚪ Belum dimulai |
+| **Increment 2–5** | Inti tiket/SLA/chat → jadwal/audit → portal tamu → polishing | ⚪ Belum dimulai |
+
+**Kode yang ada saat ini** berasal dari sistem versi lama (hari 1–3 roadmap 26 hari) dan **sebagian sudah tidak sesuai** dengan spesifikasi v2 — lihat §3.
+
+---
+
+## 2. Yang Sebenarnya Ada di Kode (diverifikasi lewat pencarian, bukan ingatan)
 
 ### Backend — `backend/`
 
-| Area | State |
+| Area | Kondisi |
 | :--- | :--- |
-| Framework | Laravel 12, PHP ^8.2, installed and bootable |
-| GraphQL | `nuwave/lighthouse` ^6.74 + `mll-lab/laravel-graphiql` ^4.2 installed. Routes `/graphql` and `/graphiql` are registered |
-| GraphQL schema | `graphql/schema.graphql` — `User` (`role`, `avatar_url`) + `me` query (`@guard(with: ["web"]) @auth`), plus default `user`/`users`. No ticket/chat/milestone types yet |
-| Lighthouse config | ✅ Published (`config/lighthouse.php`) with `'web'` middleware in `route.middleware` for cookie/session auth |
-| Auth packages | ✅ `laravel/fortify` v1.44 + `laravel/sanctum` v4.5 — **cookie/session** mode. `'views' => false`, `$middleware->statefulApi()` enabled |
-| Real-time | ✅ `laravel/reverb` ^1.0 installed, `config/broadcasting.php` + `config/reverb.php` published, `reverb:start` verified |
-| PDF | ❌ No `barryvdh/laravel-dompdf` (D5 chosen, not installed yet) |
-| Migrations | `users`, `sessions`, `password_reset_tokens`, `personal_access_tokens`, `add_two_factor_columns_to_users`, `passkeys`, `tickets`, `ticket_milestones`, `conversations`, `messages` (+ cache/jobs). Only `notifications` remains (Day 21) |
-| Models | `User`, `Ticket`, `TicketMilestone`, `Conversation`, `Message` with Eloquent relationships & casts (+ factories) |
-| Seeders | `UserSeeder` (1 admin, 2 agent, 2 user) + `TicketSeeder` (4 tickets across `open`, `in_progress`, `pending_review`, `resolved` with milestones, conversations, messages) |
-| Tests | `tests/Feature/Auth/LoginTest.php` (3 tests / 10 assertions) + `tests/Feature/Graphql/MeQueryTest.php` (2 tests / 10 assertions, passing) |
-| Routes | `web.php`, `api.php`, `console.php`, `channels.php` (empty, registered via `withBroadcasting` with `['api', 'auth:sanctum']`) |
-| Database | ✅ MySQL, database `ticketing`. **Not** SQLite anymore (D1) |
+| Framework | Laravel 12, PHP ^8.2, terpasang & berjalan |
+| GraphQL | `nuwave/lighthouse` ^6.74 + `mll-lab/laravel-graphiql`; route `/graphql` & `/graphiql` terdaftar |
+| Schema | `graphql/schema.graphql` — dasar `User`/`me`; **ada perubahan tak ter-commit** untuk Conversation/Message/Ticket/TicketMilestone/User (kerja sesi lain, JANGAN disentuh di branch dokumentasi) |
+| Auth | ✅ Fortify + Sanctum cookie/session, `'views' => false`, `statefulApi()` — **belum ada OTP email** |
+| Real-time | ✅ `laravel/reverb` ^1.0 terpasang & terkonfigurasi; `routes/channels.php` masih default (hanya `App.Models.User.{id}`) — **channel `ticket.{id}` belum ada** |
+| Migrasi | `users`, sesi/otp bawaan, `tickets`, `ticket_milestones`, `conversations`, `messages` (**skema lama 5 status**) — **tabel v2 (rooms, categories, assets, asset_logs, sla_policies, ticket_schedules, kbm_slots, attachments, otp_tokens, audit_logs, push_subscriptions) BELUM ADA** |
+| Model/Seeder | `User`, `Ticket`, `TicketMilestone`, `Conversation`, `Message` + factory & seeder (skema lama) |
+| Test | `LoginTest` (3 test) + `MeQueryTest` (2 test) — lulus |
+| PDF | ❌ `barryvdh/laravel-dompdf` belum dipasang |
+| Queue | Konfigurasi bawaan; worker produk untuk OTP/notifikasi/PDF belum ada |
 
 ### Frontend — `frontend/`
 
-| Area | State |
+| Area | Kondisi |
 | :--- | :--- |
-| Stack | Vue 3.5 + Vite 8 + TypeScript 6 |
-| App entry | `src/main.ts` mounts `App.vue`, which renders the Vite `HelloWorld` template |
-| Router | ❌ No `vue-router` — the 3 role routes from PRD §4.1 do not exist |
-| State | ❌ No Pinia |
-| GraphQL client | ❌ No `@vue/apollo-composable`, no Apollo Client |
-| Real-time | ❌ No `laravel-echo`, no `pusher-js` |
-| Styling | ❌ No Tailwind in `frontend/`. (Tailwind 4 sits in `backend/package.json`, unused by the SPA) |
-| Components | `src/components/HelloWorld.vue` only. `MetricCard`, `ChatBox`, `MilestonePanel` do not exist |
+| Stack | Vue 3.5 + Vite + TypeScript (template awal) |
+| App | `App.vue` masih template HelloWorld |
+| Belum ada | `vue-router`, Pinia, Apollo Client, laravel-echo, Tailwind (di `frontend/`), GraphQL Code Generator, seluruh halaman & komponen |
 
-### Documentation
+### Dokumentasi
 
-| File | State |
+| File | Kondisi |
 | :--- | :--- |
-| `docs/PRD.md` | ✅ Complete — source of truth for requirements |
-| `docs/ROADMAP.md` | ✅ Complete — 26-day plan (4 weeks), daily Definition of Done, plus §0 architecture decisions that override other docs |
-| `docs/UI_SPECIFICATION.md` | ✅ Complete — design tokens, layout, per-role pages |
-| `docs/DATABASE.md` | ✅ Detailed schema reference aligned with PRD §5.2; includes foreign keys, indexes, timestamps, and the legal status-transition matrix. |
-| `docs/LEARNING_RULES.md` | ✅ Complete |
-| `AGENTS.md` | ✅ Docs index present |
+| `docs/PRD.md` | ✅ v2.0 enterprise (2026-12-04) — sumber kebenaran aturan bisnis |
+| `docs/ARCHITECTURE.md` | ✅ v2 — arsitektur, 4 sequence diagram, optimasi |
+| `docs/DATABASE.md` | ✅ v2 — ERD + 15 tabel target |
+| `docs/API_SPEC.md` | ✅ BARU — kontrak GraphQL internal/publik |
+| `docs/ROADMAP.md` | ✅ BARU — 5 inkremen, 275 jam, DoD, risiko (menggantikan `ROADMAP.MD`) |
+| `docs/UI_SPECIFICATION.md` | ✅ v2 — token warna **tetap sama**, halaman 4 role + portal tamu |
+| `docs/STATUS.md` | ✅ file ini |
+| `docs/LEARNING_RULES.md` | ✅ disinkronkan ke istilah v2 |
+| `docs/archive/*` | 📦 5 versi sistem lama (bahan analisis "kondisi lama" laporan PKL) |
 
 ---
 
-## 3. Gaps Between Spec and Code (do not assume these work)
+## 3. Kesenjangan Spesifikasi vs Kode (jangan menganggap ini sudah bekerja)
 
-These are specified in the PRD but **have zero implementation**. Treat every one as not-yet-built:
+Semua di bawah ini **ada di dokumen v2 tetapi nihil implementasi**:
 
-1. **Notifications table** is not implemented yet (scheduled for Day 21); `users`, `tickets`, `ticket_milestones`, `conversations`, `messages` are complete.
-2. **The entire GraphQL contract** in PRD §6 — none of the listed queries/mutations exist.
-3. **The ticket state machine** (`open → in_progress → pending_review → resolved/closed`) — no server-side validation exists anywhere.
-4. **Role-based authorization** — no policies and no Lighthouse directives. `routes/channels.php` exists but contains only the default `App.Models.User.{id}` channel.
-5. **Real-time everything** — chat, typing indicator, read receipts, notifications.
-6. **PDF export endpoint** `GET /api/tickets/{id}/export-pdf`.
-7. **The whole UI** — no pages, no layout, no design tokens applied.
-
----
-
-## 4. Decisions & Open Questions
-
-Decisions marked ✅ are **settled — follow them, do not reopen**. Items marked ❌ still block work:
-
-| # | Question | Current state | Impact |
-| :--- | :--- | :--- | :--- |
-| D1 | **MySQL or SQLite?** | ✅ **Decided 2026-11-24 — MySQL.** In force: `.env` has `DB_CONNECTION=mysql`, `DB_DATABASE=ticketing`. | The test suite still runs on SQLite `:memory:` (`phpunit.xml`) — intentional. Any migration relying on MySQL-only behaviour must be checked against both. |
-| D2 | **Is Reverb in scope at the start?** | ✅ **Decided 2026-11-24 — installed on Day 2 (`laravel/reverb` ^1.0).** | Configured early so Week 3 (chat) has no surprises. |
-| D3 | **Database schema convention** | ✅ **Decided 2026-11-25:** use `agent_admin` and milestone `status` (`pending` / `completed`) as specified in `docs/DATABASE.md`; PRD terminology has been aligned. | Use `docs/DATABASE.md` for database implementation. |
-| D3b | **Align database schema documentation** | ✅ **Resolved 2026-11-25.** `docs/DATABASE.md`, `docs/PRD.md`, and `docs/ARCHITECTURE.md` agree on table names, conversation type, milestone status, keys, indexes, timestamps, and legal transitions. | Build migrations from `docs/DATABASE.md`; D7 (`closed`) remains open. |
-| D4 | **Auth style: cookie vs token** | ✅ **Decided 2026-11-24 — Fortify + Sanctum cookie/session.** PRD §4.1 reworded to match. | `login`/`logout` are Fortify REST endpoints; only `me` is a GraphQL query. Never send `Authorization: Bearer` to first-party endpoints. |
-| D5 | **PDF library** | ✅ **Decided 2026-11-24 — `barryvdh/laravel-dompdf`.** Not installed yet. | The selected library is recorded in PRD §5.1 and scheduled for Day 23. |
-| D6 | **Tailwind placement** | ✅ **Decided 2026-11-24 — belongs in `frontend/`.** Currently installed in `backend/package.json`. | Move it during Day 7 setup. |
-| D7 | **Status `closed`** | ❌ **Still open.** PRD §3 defines `closed` in the enum but no transition ever reaches it. | **Do not implement `closed` until this is answered.** Blocking question: does Admin set it after `resolved`, does it happen automatically, or is it out of scope for v1? |
+1. **OTP email 2 langkah** — belum ada tabel `otp_tokens`, endpoint, maupun queue email.
+2. **Skema database v2** — 15 tabel target; skema lama (`conversations`, `ticket_milestones`, enum status 5) belum dimigrasikan.
+3. **State machine 11 status** — tidak ada validasi transisi server sama sekali (baik lama maupun baru).
+4. **RBAC 4 role** — `users.role` di kode masih enum `user/admin/agent` (3 role lama), belum `super_admin/supervisor/technician/requester`; belum ada policy.
+5. **SLA & prioritas `critical`** — tabel `sla_policies`, countdown, pause, overdue alert belum ada.
+6. **Chat `ticket.{id}` + Internal Note** — masih desain; channel `ticket.{id}` belum ada.
+7. **Public Guest Portal** — 3 layar, endpoint publik, rate limit, moderasi spam: semua belum ada.
+8. **Penjadwalan & jam KBM, notifikasi in-app, audit log, asset/riwayat, CSAT, analytics/PDF** — belum ada.
+9. **Seluruh frontend** — belum ada satu pun halaman v2.
 
 ---
 
-## 5. Next Actions (ordered — mirrors `docs/ROADMAP.md` Day 1…)
+## 4. Keputusan & Pertanyaan Terbuka
 
-- [x] **A1 (Day 1)** — ✅ `.env` on **MySQL** (`ticketing`); `php artisan migrate` works against it.
-- [x] **A2 (Day 1)** — ✅ Fortify + Sanctum installed, `'views' => false`, `statefulApi()` enabled, `GET /login` correctly returns 405.
-- [x] **A3 (Day 1)** — ✅ `role` + `avatar_url` on `users`, `role` defaults to `user`, `UserSeeder` gives 1 admin / 2 agent / 2 user, and `LoginTest` passes.
-- [x] **A4 (Day 2)** — ✅ Published `config/lighthouse.php` (added `'web'` middleware), installed `laravel/reverb` + `mll-lab/laravel-graphiql`, verified `reverb:start`.
-- [x] **A5 (Day 2)** — ✅ GraphQL `me` query with `role` (`@guard(with: ["web"]) @auth`), `routes/channels.php` registered via `withBroadcasting(..., ['api', 'auth:sanctum'])`, `MeQueryTest` passes (2 tests / 10 assertions).
-- [x] **A6 (Day 3)** — ✅ Migrations + models + factories for `tickets`, `ticket_milestones`, `conversations`, `messages` (FKs, unique `['ticket_id', 'type']`, composite indexes).
-- [x] **A7 (Day 3)** — ✅ Implemented schema from `docs/DATABASE.md` + `TicketSeeder` (4 realistic tickets across active statuses); `migrate:fresh --seed` passes. (Server-enforced transition rules next in Day 5.)
-- [ ] **A8 (Day 7)** — Move Tailwind into `frontend/` (D6); configure Apollo with `credentials: 'include'` (no `Authorization: Bearer`); add Vite proxy for `/login`, `/logout`, `/sanctum`, `/graphql`, `/broadcasting`.
-- [ ] **BLOCKED — D7** — Answer the `closed` status question before Day 5. Until answered, implement only the transitions PRD §3 defines a trigger for (`open → in_progress → pending_review → resolved`, plus `resolved → in_progress`).
+### 4.1 Keputusan yang Sudah Final (jangan dibuka lagi)
+
+| # | Keputusan | Status |
+| :--: | :--- | :--- |
+| D1 | **MySQL** (bukan SQLite); test suite tetap SQLite `:memory:` | ✅ 2026-11-24 |
+| D2 | **Reverb** dipasang sejak awal | ✅ 2026-11-24 |
+| D3 | **Auth: Fortify + Sanctum cookie/session SPA** + OTP email (OTP ditambahkan pada spesifikasi v2) | ✅ 2026-11-24 / v2 |
+| D4 | **PDF: `barryvdh/laravel-dompdf`** | ✅ 2026-11-24 |
+| D5 | **Tailwind di `frontend/`** (bukan `backend/`) | ✅ 2026-11-24 |
+| D6 | **Token warna UI tetap** persis sistem lama: `#0f172a`, `#f1f5f9`, `#ffffff`, `#2563eb`, `#3b82f6`, `#93c5fd`, `#e0f2fe` | ✅ kebutuhan eksplisit pengguna |
+| D7 | **Status `Closed`**: terdefinisi — manual (supervisor/super_admin), **auto-close 72 jam setelah `Resolved`**, dan `Closed → Reopened` hanya super_admin. *(Jawaban atas D7 lama yang belum terjawab.)* | ✅ 2026-12-04 (bagian dari spesifikasi v2, nilai 72 jam = [ASUMSI]) |
+| D8 | **Jumlah personel & hari kerja:** 1 orang, 5 jam/hari, full Senin–Minggu | ✅ 2026-12-04 |
+| D9 | **Chat = satu ruang per tiket** (`messages.is_internal`), menggantikan dua ruang `user_admin`/`agent_admin` | ✅ 2026-12-04 (spesifikasi v2) |
+
+### 4.2 Daftar `[ASUMSI]` (Default yang Saya Usulkan — Silakan Tinjau)
+
+Semua asumsi di bawah **belum dikonfirmasi pengguna**; ubah saja nilainya dan saya seleraikan seluruh dokumen.
+
+| # | Topik | Asumsi | Alasan singkat |
+| :--: | :--- | :--- | :--- |
+| A1 | SLA `low` | response 8 jam kerja / resolution 3 hari kerja | Prioritas rendah tak boleh menyaingi SLA kasus mendesak |
+| A2 | SLA `medium` | 4 jam / 2 hari | |
+| A3 | SLA `high` | 2 jam / 1 hari | Selaras jam kerja sekolah |
+| A4 | SLA `critical` | 30 menit / 4 jam | Respons cepat namun realistis untuk tim kecil |
+| A5 | Aturan SLA | Mulai saat `Open`; **pause** di `Pending` & `Pending Verification`; jalan di status lain | Waktu tunggu pelapor/moderasi tidak menyalahkan teknisi |
+| A6 | OTP | 6 digit, 5 menit, maks 5 percobaan, cooldown 60 detik, hashed, 3/menit & 10/jam per email, via queue | Standar keamanan OTP umum |
+| A7 | Rate limit form tamu | 3/jam & 15/hari per IP; 1 tiket per kategori per 24 jam per siswa; honeypot | 3 lapis: bot, flood, spam berulang |
+| A8 | Rate limit GraphQL | 60 req/menit (internal), 10 req/menit (publik) per IP | Publik jauh lebih ketat |
+| A9 | Limit query | Depth 7 / complexity 250 (internal); depth 5 / complexity 100 (publik) | Mencegah query eksplosif |
+| A10 | Lampiran | Gambar jpg/jpeg/png/webp ≤5 MB; pdf/docx/xlsx ≤10 MB; ≤5 file/pesan; ≤3 file submit tamu; ≤50 MB/tiket | Cukup untuk foto HP & dokumen, aman untuk storage |
+| A11 | Upload lampiran | Endpoint REST terpisah `POST /api/attachments` | Validasi MIME/ukuran lebih jelas daripada multipart GraphQL |
+| A12 | Eskalasi | L1 teknisi → supervisor; L2 supervisor → super_admin; ambang otomatis 200% SLA | Ambang longgar agar eskalasi tidak sensitif |
+| A13 | Auto-close | 72 jam setelah `Resolved` tanpa `Reopened` | Waktu respons pelapor tanpa menghambat penutupan |
+| A14 | CSAT | Bintang 1–5 + komentar opsional, sekali, saat `Resolved`, disimpan di kolom `tickets` | Versi dasar; analitik lanjutan future work |
+| A15 | Akses tamu | Tanpa sesi & tanpa WebSocket; halaman Track polling ±60 detik | Tamu tidak berhak atas channel privat |
+| A16 | Kode tiket tamu | Disimpan **hashed** + berlaku terbatas | Bila tabel bocor, kode tidak langsung bisa dipakai |
+| A17 | Route publik | `/graphql/public` untuk lacak (`guestTicket`/`publicTicket`) + REST `POST /api/public/tickets` untuk submit | Isolasi total; REST alami untuk multipart + rate limit per IP — perlu konfirmasi (§5 no. 3) |
+| A18 | Nomor tiket | Format `TK-YYYYMM-NNN`; kolom `source` (`internal`/`guest`) | Konsisten dengan sistem lama + kebutuhan tamu |
+| A19 | Queue/worker | Driver `database` (Redis future work) | Tanpa biaya infra untuk skala satu server |
+| A20 | Kalender | `@fullcalendar/vue3`; versi awal daftar jadwal + validasi bentrok | Sesuai batasan cakupan |
+| A21 | Chart | `chart.js` + `vue-chartjs` | Ringan untuk 1 rekap dashboard |
+| A22 | Web push | `laravel-notification-channels/webpush` + VAPID + service worker (Inkremen 5) | Standar Laravel, ditunda ke akhir |
+| A23 | GraphQL client | Apollo Client (`@vue/apollo-composable`) di atas opsi urql | Ekosistem composable & dokumentasi lebih matang |
+| A24 | Jam KBM | Master `kbm_slots` diinput manual per ruang | Integrasi jadwal sekolah otomatis = future work |
+| A25 | Audit log | Ditulis after-commit via queue; kolom `changes` = diff; retensi arsip baris >1 tahun | Tidak membebani request; hemat storage |
+| A26 | Storage lampiran | Disk privat lokal (bukan S3/MinIO) | Cukup untuk skala sekolah |
+| A27 | Data teknisi | Kolom divisi (`IT Support`/`Sarpras`) di `users` | Dibutuhkan untuk penugasan lintas divisi |
 
 ---
 
-## 6. How to Update This File
+## 5. Pertanyaan Terbuka (Belum Saya Karang Jawabannya)
 
-When your change alters any row above:
+1. **Modul Milestone** — sistem lama punya `ticket_milestones`, tetapi spesifikasi baru tidak menyebutnya sama sekali. Apakah **dihapus resmi** dari produk, atau tetap ada sebagai *checklist pekerjaan* teknisi? (Berpengaruh ke `docs/DATABASE.md` §6.)
+2. **Siapa yang menandai `Resolved`?** — Saat ini diasumsikan `technician` langsung. Jika sekolah menginginkan verifikasi supervisor sebelum dianggap selesai, tambah status/tahap mana?
+3. **Endpoint submit & lacak tamu** — saat ini **default-nya**: submit lewat REST (`POST /api/public/tickets`, `docs/API_SPEC.md` §7 & `docs/ARCHITECTURE.md` §2/§6) dan lacak lewat GraphQL publik (`guestTicket`/`publicTicket`), keduanya **[ASUMSI]**. Konfirmasi: dipertahankan, atau semua lewat `/graphql/public` saja (mutation `createPublicTicket`/`verifyTicketAccess`)?
+4. **Komunikasi di halaman Track** — apakah tamu boleh membalas berkali-kali (masuk tabel `messages` dengan identitas tamu), atau cukup satu-persatu balasan admin? Berapa batasnya?
+5. **Status `Pending`** — diasumsikan "menunggu pihak ketiga/komponen/pelapor". Apakah perlu sub-alasan wajib (mis. `reason` enum) untuk pelaporan SLA?
+6. **Parameter SLA & auto-close** (A1–A5, A13) — apakah angka di atas sesuai kebijakan sekolah, atau ada pembagian shift kerja yang mempengaruhi "jam kerja"?
+7. **Batas upload** (A10) & **storage** (A26) — apakah perlu S3/MinIO mengingat kuota hosting sekolah?
+8. **OTP vs password** — diasumsikan login = password **+** OTP (dua langkah). Jika maksudnya OTP *menggantikan* password, seluruh alur autentikasi berubah.
+9. **Multi-role akun** — bolehkah satu akun menjadi supervisor **sekaligus** teknisi, atau role tunggal per akun (saat ini: satu role per akun)?
+10. **Driver queue jangka panjang** — tetap `database` atau pindah Redis saat beban naik?
+11. **Visibilitas `SlaCountdown` ke requester** — di daftar tiket (`docs/UI_SPECIFICATION.md` D2) tampil "hanya bila role berwenang" **[ASUMSI]**, sedangkan halaman detail (D4) tanpa `SlaCountdown`. Apakah requester boleh melihat hitung mundur SLA sama sekali? (Jika ya, konsistenkan D2 dan D4.)
 
-1. Move the phase/status marker.
-2. Add or remove entries in §2 (must match the code — verify with a search, do not recall from memory).
-3. If you implemented something from §3, delete that line.
-4. Check off the corresponding item in §5 and add newly discovered next actions.
-5. Set **Last updated** to today.
+---
 
-If you cannot verify a claim by reading the code, do not write it here.
+## 6. Aksi Berikutnya (Terurut)
+
+- [ ] **A0** — Review daftar `[ASUMSI]` A1–A27 dan Pertanyaan Terbuka §5; konfirmasi/koreksi agar dokumen final sebelum kode ditulis.
+- [x] **A1** — Susun ulang seluruh dokumentasi v2 (PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPEC, STATUS) + arsipkan 5 file lama.
+- [ ] **A2** — (Persiapan, 15 jam) Sejajarkan kode existing dengan skema v2: cabang branch `fix/...` untuk migrasi tabel baru, ganti enum `role`, dan rapikan schema GraphQL lama.
+- [ ] **A3** — (Inkremen 1) OTP login + RBAC 4 role + master data.
+- [ ] **A4** — (Inkremen 2) State machine 11 status + SLA + chat `ticket.{id}`.
+- [ ] **A5** — (Inkremen 3) Jadwal, notifikasi, audit, aset, analytics + PDF.
+- [ ] **A6** — (Inkremen 4) Public Guest Portal + moderasi.
+- [ ] **A7** — (Inkremen 5) Polishing, push, hardening.
 
 ---
 
 ## 7. Session Handoff
 
-The slot the **next** agent reads first. **Rewrite this table — do not append to it.** One table, always current.
+Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — jangan ditambahkan di bawah.** Satu tabel, selalu terkini.
 
-| Field | Value |
+| Field | Nilai |
 | :--- | :--- |
-| **Last agent** | OpenCode (DeepSeek) — docs sync only. Last **code** change: Antigravity (Gemini 4 Hydrogen), Day 3 (`4d43fe7`, merged in `e1bf029`) |
-| **Session ended** | 2026-11-30 — in progress (Day 4 not started) |
-| **Branch** | `docs/day-03-status-sync` (pending commit + PR) → then `main` |
-| **Last action taken** | Corrected a false handoff: Day 3 is **committed and merged** (PR #3), not uncommitted. Wrote the branch workflow into `AGENTS.md` § Git Workflow. Fixed stale D1 and §3.4 claims. Reverted a whitespace-only edit in `docs/ROADMAP.MD`. |
-| **Work in progress (uncommitted / unfinished)** | On `docs/day-03-status-sync`: `AGENTS.md` (Git Workflow section) + `docs/STATUS.md` edits are **uncommitted**. Nothing else. Day 4 has not started. |
-| **Next action for the next agent** | Merge this docs branch, then Day 4 — define GraphQL types (`Ticket`, `TicketMilestone`, `Conversation`, `Message`), `tickets` query with filters (`search`, `status`, `priority`, `dateFrom`, `dateTo`) + role scoping, `ticket(id)`, and `createTicket` mutation |
+| **Agent terakhir** | OpenCode — penulisan ulang dokumentasi enterprise v2 + Langkah 3 (cek konsistensi lintas dokumen) |
+| **Sesi berakhir** | 2026-12-04 — Langkah 3 selesai; semua file ter-commit; menunggu konfirmasi pengguna atas §4.2 (A1–A27) & §5 (11 Pertanyaan Terbuka) |
+| **Branch** | `docs/enterprise-spec-v2` (dibuat dari `feature/graphql-tickets` == `main`) |
+| **Tindakan terakhir** | 1) Menulis ulang 6 dokumen + 1 file baru (`API_SPEC.md`), mengarsipkan 5 file lama ke `docs/archive/`, menyinkronkan `AGENTS.md`, `LEARNING_RULES.md`, `README.md`. 2) Langkah 3: selaraskan `ARCHITECTURE.md` dengan `API_SPEC.md` (submit tamu = REST `POST /api/public/tickets` **[ASUMSI]**, lacak = `guestTicket`/`publicTicket`), perbaiki rujukan § header, ganti `blue-300/100` → `sky-300/100`, hapus `MilestonePanel` dari daftar komponen, tambah §5 no. 3 & 11, normalisasi indentasi `AGENTS.md`, validasi ulang 17 blok Mermaid (semua OK; 2 `Note` di `ARCHITECTURE` §6 diperbaiki karena `;` mematikan parser mermaid). |
+| **Pekerjaan belum selesai / tak ter-commit** | **Jangan di-commit di branch ini:** `backend/graphql/schema.graphql`, `backend/app/Graphql/`, `backend/graphql/*` (kerja sesi lain — utuh). Tidak ada lagi perubahan milik sesi dokumentasi yang tak ter-commit. |
+| **Aksi berikutnya** | 1) Pengguna meninjau §4.2 Asumsi & §5 Pertanyaan Terbuka → perbaiki dokumen bila perlu. 2) Merge branch ini ke `main` lewat PR pribadi. 3) Mulai Persiapan (A2). |
 
-Rules:
+Aturan:
 
-1. Fill this in on your **last** change of the session, before you stop — not at the start of the next one.
-2. "Work in progress" must be true: a half-written migration, a failing test, an uncommitted file. Describe what is *actually* on disk.
-3. The commit is the territory, this table is the map. **Commit before switching agents** — a handoff without a commit loses the work.
-4. If what you wrote here and what the code shows disagree, the code wins. Fix the table, do not trust the note.
+1. Isi ini pada **perubahan terakhir** sesi, sebelum berhenti.
+2. "Pekerjaan belum selesai" harus nyata: berkas setengah jadi, test gagal, atau perubahan belum di-commit.
+3. Commit dulu baru pindah agent — handoff tanpa commit kehilangan pekerjaan.
+4. Jika tabel ini bertentangan dengan kode, **kode yang menang**.
