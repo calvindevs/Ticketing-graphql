@@ -16,7 +16,7 @@ Keputusan berikut sudah final. Jika dokumen/kode lain bertentangan, ikuti keputu
 | :--- | :--- | :--- |
 | Autentikasi | **Fortify + Sanctum mode cookie/session (SPA)** + **OTP email 2 langkah**, bukan token `Bearer` | Keputusan 2026-11-24; OTP email ditambahkan pada spesifikasi enterprise |
 | Database | **MySQL** (bukan SQLite) | PRD §2; `.env` test tetap SQLite `:memory:` |
-| Real-time | **Laravel Reverb + Echo**, channel privat **`ticket.{id}`** | GraphQL untuk query/mutation; broadcasting hanya untuk event |
+| Real-time | **Laravel Reverb + Echo**, channel privat **`ticket.{id}`** | GraphQL untuk query/mutation; Reverb + Echo untuk event real-time, tanpa GraphQL subscription |
 | Library PDF | **`barryvdh/laravel-dompdf`** | Keputusan 2026-11-24 |
 | Tailwind | Terpasang di **`frontend/`**, bukan `backend/` | Keputusan 2026-11-24 |
 | Queue/Worker | Driver **`database`** [ASUMSI] | Cukup untuk satu server tanpa biaya infra; Redis = future work |
@@ -109,7 +109,8 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 **Cakupan modul**
 
 * Konfigurasi production-like: Laravel 12 + Lighthouse + Reverb + MySQL + queue worker `database`.
-* Skema database seluruh tabel (`docs/DATABASE.md` §2) + seeder realistis (pengguna 4 role, ruangan, kategori, aset, kebijakan SLA).
+* Skema database seluruh 30 tabel (`docs/DATABASE.md` §2) = 15 inti + 15 lookup + seeder realistis (pengguna 4 role, ruangan, kategori, aset, kebijakan SLA).
+* **15 tabel lookup + seeder idempotent**: `roles`, `ticket_statuses` + `status_transitions`, `priorities`, `asset_conditions`, `asset_statuses`, `divisions`, `notification_types`, `audit_actions`, `asset_log_actions`, `rejection_reasons`, `file_types`, `ticket_sources`, `ticket_schedule_statuses`, dan `escalation_levels` — kanonikal di `docs/LOOKUP_REFERENCE.md` §2–§3; konvensi `code` UPPER_SNAKE_CASE. Porsi ini diserap dari alokasi master data yang sudah ada, **tanpa menambah jam Inkremen 1** **[ASUMSI — bila ternyata melebihi, geser dari buffer Inkremen 1; lihat LOOKUP_REFERENCE §7]**.
 * Autentikasi: Fortify + Sanctum cookie/session + **OTP email** (parameter §5.1 PRD), guard route Vue per role.
 * Master data: CRUD Ruangan, Kategori, Aset (super admin), Pengguna & Role, Kebijakan SLA.
 * Skeleton aplikasi Vue 3: layout sidebar/header sesuai token warna, halaman kosong per role.
@@ -121,12 +122,14 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 
 **Definition of Done (terukur)**
 
-1. `php artisan migrate:fresh --seed` selesai tanpa error di MySQL.
+1. `php artisan migrate:fresh --seed` selesai tanpa error di MySQL (30 tabel: 15 inti + 15 lookup).
 2. 4 role login sukses (password + OTP) dan 4 skenario penolakan OTP terbukti.
 3. CRUD Ruangan/Kategori/Aset/Pengguna/SLA berfungsi dan tercatat di audit-ready payload.
 4. Uji otorisasi lintas role (min. 6 kasus) lolos.
 5. `graphql-codegen` menghasilkan tipe TypeScript tanpa error pada build.
 6. Demo luring: login → dashboard tiap role → kelola master data.
+7. Seeder lookup idempotent: `php artisan migrate --seed` boleh dijalankan ulang tanpa duplikat, dan seluruh 15 tabel lookup terisi sesuai `docs/LOOKUP_REFERENCE.md` §3 (nilai `code` UPPER_SNAKE_CASE).
+8. Query daftar lookup tersedia dan terproteksi sesuai `docs/API_SPEC.md` §3 (mis. `auditActions` hanya untuk super admin).
 
 ---
 
@@ -136,9 +139,9 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 
 **Cakupan modul**
 
-* **State machine 11 status** server-enforced (`docs/PRD.md` §4.3) + feature test seluruh transisi legal & minimal 10 transisi ilegal.
+* **State machine 11 status** server-enforced: aturan transisi **dibaca dari tabel `status_transitions`** (bukan enum hardcoded), divalidasi di server — rujuk `docs/PRD.md` §4.3.2 & `docs/LOOKUP_REFERENCE.md` §3.3 — + feature test seluruh transisi legal, penolakan transisi ilegal (≥10 kasus), dan syarat `requires_reason`/`requires_assignee`.
 * Alur inti: requester membuat tiket (pilihan ruangan & aset) → supervisor verifikasi/triase → assign/reassign → teknisi mulai/tahan/selesai → CSAT-ready.
-* **Prioritas 4 level** + tabel `sla_policies` + countdown SLA, pause di `Pending`, alert overdue (scheduler).
+* **Prioritas 4 level** (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`) + tabel `sla_policies` + countdown SLA, pause di `PENDING`, alert overdue (scheduler).
 * **Chat per tiket** `ticket.{id}`: pesan, lampiran (upload REST), Internal Note `is_internal`, typing indicator, read receipts.
 * **Optimasi GraphQL:** query depth/complexity limit, pagination cursor untuk chat/daftar tiket, directive `@with`/batch loader anti N+1.
 
@@ -148,10 +151,10 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 
 **Definition of Done (terukur)**
 
-1. Seluruh 11 status terwujud dan seluruh baris matriks §4.3.2 terbukti lolos/tolak lewat test otomatis (≥10 transisi ilegal gagal).
+1. Seluruh 11 status terwujud dan seluruh baris matriks §4.3.2 terbukti lolos/tolak lewat test otomatis atas tabel `status_transitions` (≥10 transisi ilegal gagal, termasuk transisi yang melanggar syarat `requires_reason`/`requires_assignee`).
 2. Dua browser saling menerima pesan chat **< 1 detik tanpa reload**.
 3. Inspeksi payload channel/pesan oleh akun requester: **0 Internal Note** dan **0 field SLA internal**.
-4. Countdown SLA akurat per prioritas dan terbukti pause saat status `Pending`.
+4. Countdown SLA akurat per prioritas dan terbukti pause saat status `PENDING`.
 5. Depth/complexity limit aktif: query melebihi batas ditolak dengan error jelas.
 6. Demo penuh alur tiket inti lintas 3 role.
 
@@ -193,11 +196,11 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 * **3 layar portal tamu**: Form Pengaduan Publik → Halaman Bukti & Kode Tiket → Halaman Lacak Status (`docs/PRD.md` §4.2, `docs/UI_SPECIFICATION.md` §3E).
 * Kode tiket unik **hashed** + verifikasi kode & kontak pada halaman Track.
 * **Endpoint publik terpisah** (`/graphql/public`) + **rate limiting** (3/jam & 15/hari per IP) + honeypot + depth/complexity ketat.
-* **Alur moderasi**: antrean `Pending Verification` → Verifikasi (→ `Open`) / Tolak spam (→ `Rejected-Spam`) + pemulihan oleh super admin.
+* **Alur moderasi**: antrean `PENDING_VERIFICATION` → Verifikasi (→ `OPEN`) / Tolak spam (→ `REJECTED_SPAM`) + pemulihan oleh super admin.
 * Komunikasi terbatas tamu (balasan terbatas, polling ±60 detik).
 * Analytics dasar: rasio tiket tamu sah vs spam.
 
-**Aspek optimasi/polishing:** isolasi payload publik (tanpa SLA, tanpa Internal Note, tanpa data internal), pesan error ramah pengguna awam, caching ringan halaman Track.
+**Aspek optimasi/polishing:** isolasi payload publik (tanpa SLA, tanpa Internal Note, tanpa data internal), pesan error ramah pengguna awam, caching ringan halaman Track; **cache tabel lookup + eager-loading relasi lookup (anti N+1)** — detail di `docs/ARCHITECTURE.md` §10 dan `docs/DATABASE.md` §4.5.
 
 **Rencana UAT:** alur tamu end-to-end dari submit sampai track; percobaan ke-4 submit/IP ditolak; audit payload publik (min. 5 query) tidak mengandung field terlarang; spam ditolak tidak muncul di antrean teknisi.
 
@@ -206,7 +209,7 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 1. Ketiga layar berfungsi tanpa akun, kode tiket tampil sekali lalu tidak dapat dibaca ulang dari DB plaintext.
 2. Rate limit & honeypot aktif: percobaan ke-4/jam ditolak dengan pesan jelas.
 3. Uji isolasi: ≥5 query publik tidak mengembalikan SLA/Internal Note/data internal.
-4. Tiket spam masuk `Rejected-Spam` dan **tidak pernah** muncul di antrean teknisi.
+4. Tiket spam masuk `REJECTED_SPAM` dan **tidak pernah** muncul di antrean teknisi.
 5. Demo penuh: submit sebagai orang tua → moderasi → balasan → lacak status.
 
 ---
@@ -269,7 +272,7 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 | 2 | **Kompleksitas real-time** (race condition, duplikasi pesan, channel bocor) | Tinggi | Sedang | Spike Reverb di awal Inkremen 2; uji dua browser + uji otorisasi channel sejak hari pertama fitur; typing indicator bersifat opsional |
 | 3 | **State machine bocor** (transisi ilegal lolos) | Tinggi | Rendah | Fitur test seluruh matriks transisi; aturan di domain service, bukan resolver/UI |
 | 4 | **OTP/email gagal** (SMTP lambat/gagal) | Sedang | Sedang | Pengiriman via queue + retry; kode uji dicatat di log **hanya** di environment development |
-| 5 | **Spam portal publik mengganggu SLA** | Sedang | Sedang | Moderasi `Pending Verification` + rate limit 3 lapis (IP, siswa, honeypot); tiket spam tidak pernah masuk antrean teknisi |
+| 5 | **Spam portal publik mengganggu SLA** | Sedang | Sedang | Moderasi `PENDING_VERIFICATION` + rate limit 3 lapis (IP, siswa, honeypot); tiket spam tidak pernah masuk antrean teknisi |
 | 6 | **Scope creep master data/aset** | Sedang | Tinggi | Versi dasar pada Inkremen 1 & 3; analitik aset lanjutan = future work |
 | 7 | **Data jam KBM tidak tersedia/berubah** | Sedang | Sedang | Input manual master `kbm_slots`; integrasi otomatis jadwal sekolah = future work |
 | 8 | **Laporan PKL tertunda** oleh development | Sedang | Sedang | 50 jam dialokasikan khusus; catatan laporan 1–2 jam setiap akhir inkremen; materi bab dari dokumen ini |

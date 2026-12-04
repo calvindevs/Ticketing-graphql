@@ -64,6 +64,7 @@ The `docs/` directory is the source of truth for this product. Read the relevant
 | `docs/STATUS.md` | Live project state: current phase, what exists in code vs what does not, consolidated `[ASUMSI]` list (§4.2), open questions (§5), ordered next actions, session handoff. | **First file to read in any session.** Also update it in the same commit as the change that alters it. |
 | `docs/ARCHITECTURE.md` | Where code belongs (repo layout + "where does new code go" map), high-level architecture, sequence diagrams (OTP login, chat per ticket, guest flow), the three authorization surfaces (GraphQL, WebSocket, REST), optimization strategy (MySQL/GraphQL/real-time/frontend), design tokens. | Any task that adds a file, a table, an endpoint, a broadcast, or a component. |
 | `docs/DATABASE.md` | ERD + 15 target tables with columns, keys, composite indexes, audit-log handling, and migration notes from the old schema. Unresolved product decisions remain in STATUS.md. | Database/migration tasks. |
+| `docs/LOOKUP_REFERENCE.md` | Daftar kanonikal tabel lookup, kode, dan nilai seeder. | Perubahan role, status, prioritas, atau pilihan domain lain. |
 | `docs/archive/` | Superseded v1 documents (the old 3-role simple ticketing system), kept as "kondisi lama" reference material for the PKL report. | When comparing the old and new system; never treat as current. |
 | `docs/LEARNING_RULES.md` | Mentor/student roles and the shared learning logs in `learning/`. | Learning-oriented interactions. |
 

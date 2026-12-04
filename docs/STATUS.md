@@ -53,7 +53,8 @@ Spesifikasi sistem enterprise (5 dokumen baru/ditulis ulang) **selesai disusun**
 | :--- | :--- |
 | `docs/PRD.md` | ✅ v2.0 enterprise (2026-12-04) — sumber kebenaran aturan bisnis |
 | `docs/ARCHITECTURE.md` | ✅ v2 — arsitektur, 4 sequence diagram, optimasi |
-| `docs/DATABASE.md` | ✅ v2 — ERD + 15 tabel target |
+| `docs/DATABASE.md` | ✅ v2 — ERD + 30 tabel target (15 inti + 15 lookup) |
+| `docs/LOOKUP_REFERENCE.md` | Isi kanonikal tabel lookup dan seeder. | Perubahan pada pilihan domain dan kode lookup. |
 | `docs/API_SPEC.md` | ✅ BARU — kontrak GraphQL internal/publik |
 | `docs/ROADMAP.md` | ✅ BARU — 5 inkremen, 275 jam, DoD, risiko (menggantikan `ROADMAP.MD`) |
 | `docs/UI_SPECIFICATION.md` | ✅ v2 — token warna **tetap sama**, halaman 4 role + portal tamu |
@@ -95,6 +96,8 @@ Semua di bawah ini **ada di dokumen v2 tetapi nihil implementasi**:
 | D8 | **Jumlah personel & hari kerja:** 1 orang, 5 jam/hari, full Senin–Minggu | ✅ 2026-12-04 |
 | D9 | **Chat = satu ruang per tiket** (`messages.is_internal`), menggantikan dua ruang `user_admin`/`agent_admin` | ✅ 2026-12-04 (spesifikasi v2) |
 
+**D10 — Pilihan domain disimpan sebagai tabel lookup dengan foreign key ke `code`; tidak memakai SQL `ENUM` maupun GraphQL enum. Real-time memakai Laravel Reverb + Echo, tanpa GraphQL subscription.** Dikonfirmasi pengguna 2026-12-04.
+
 ### 4.2 Daftar `[ASUMSI]` (Default yang Saya Usulkan — Silakan Tinjau)
 
 Semua asumsi di bawah **belum dikonfirmasi pengguna**; ubah saja nilainya dan saya seleraikan seluruh dokumen.
@@ -128,13 +131,16 @@ Semua asumsi di bawah **belum dikonfirmasi pengguna**; ubah saja nilainya dan sa
 | A25 | Audit log | Ditulis after-commit via queue; kolom `changes` = diff; retensi arsip baris >1 tahun | Tidak membebani request; hemat storage |
 | A26 | Storage lampiran | Disk privat lokal (bukan S3/MinIO) | Cukup untuk skala sekolah |
 | A27 | Data teknisi | Kolom divisi (`IT Support`/`Sarpras`) di `users` | Dibutuhkan untuk penugasan lintas divisi |
+| A29 | Lookup audit, riwayat aset, alasan penolakan, dan tipe berkas | Keempat tabel termasuk 15 tabel lookup versi awal dan kolom pilihannya memakai foreign key | ✅ Dikonfirmasi pengguna (2026-12-04) |
+| A30 | Pengelolaan lookup | Lookup hanya diisi seeder dan read-only pada UI versi awal | Menghindari CRUD nilai workflow pada versi awal |
+| A31 | `fileTypes` publik | Metadata tipe file juga tersedia untuk portal tamu | Agar batas upload tampil sebelum pengiriman |
 
 ---
 
 ## 5. Pertanyaan Terbuka (Belum Saya Karang Jawabannya)
 
 1. **Modul Milestone** — sistem lama punya `ticket_milestones`, tetapi spesifikasi baru tidak menyebutnya sama sekali. Apakah **dihapus resmi** dari produk, atau tetap ada sebagai *checklist pekerjaan* teknisi? (Berpengaruh ke `docs/DATABASE.md` §6.)
-2. **Siapa yang menandai `Resolved`?** — Saat ini diasumsikan `technician` langsung. Jika sekolah menginginkan verifikasi supervisor sebelum dianggap selesai, tambah status/tahap mana?
+2. **Peran penyelesaian tiket** — sudah ditetapkan di PRD §4.3.2: teknisi menyelesaikan tiket `IN_PROGRESS`; supervisor/teknisi dapat menyelesaikan tiket `ESCALATED`.
 3. **Endpoint submit & lacak tamu** — saat ini **default-nya**: submit lewat REST (`POST /api/public/tickets`, `docs/API_SPEC.md` §7 & `docs/ARCHITECTURE.md` §2/§6) dan lacak lewat GraphQL publik (`guestTicket`/`publicTicket`), keduanya **[ASUMSI]**. Konfirmasi: dipertahankan, atau semua lewat `/graphql/public` saja (mutation `createPublicTicket`/`verifyTicketAccess`)?
 4. **Komunikasi di halaman Track** — apakah tamu boleh membalas berkali-kali (masuk tabel `messages` dengan identitas tamu), atau cukup satu-persatu balasan admin? Berapa batasnya?
 5. **Status `Pending`** — diasumsikan "menunggu pihak ketiga/komponen/pelapor". Apakah perlu sub-alasan wajib (mis. `reason` enum) untuk pelaporan SLA?
@@ -147,9 +153,13 @@ Semua asumsi di bawah **belum dikonfirmasi pengguna**; ubah saja nilainya dan sa
 
 ---
 
+13. **Query publik `fileTypes`** — apakah portal tamu perlu membaca metadata tipe/ukuran file dari GraphQL publik?
+
+---
+
 ## 6. Aksi Berikutnya (Terurut)
 
-- [ ] **A0** — Review daftar `[ASUMSI]` A1–A27 dan Pertanyaan Terbuka §5; konfirmasi/koreksi agar dokumen final sebelum kode ditulis.
+- [ ] **A0** — Review asumsi yang belum diputuskan dan Pertanyaan Terbuka §5; konfirmasi/koreksi sebelum implementasi fitur terkait.
 - [x] **A1** — Susun ulang seluruh dokumentasi v2 (PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPEC, STATUS) + arsipkan 5 file lama.
 - [ ] **A2** — (Persiapan, 15 jam) Sejajarkan kode existing dengan skema v2: cabang branch `fix/...` untuk migrasi tabel baru, ganti enum `role`, dan rapikan schema GraphQL lama.
 - [ ] **A3** — (Inkremen 1) OTP login + RBAC 4 role + master data.
@@ -166,12 +176,12 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 
 | Field | Nilai |
 | :--- | :--- |
-| **Agent terakhir** | OpenCode — penulisan ulang dokumentasi enterprise v2 + Langkah 3 (cek konsistensi lintas dokumen) |
-| **Sesi berakhir** | 2026-12-04 — Langkah 3 selesai; semua file ter-commit; menunggu konfirmasi pengguna atas §4.2 (A1–A27) & §5 (11 Pertanyaan Terbuka) |
+| **Agent terakhir** | Codex — sinkronisasi dokumentasi lookup, foreign key, dan Reverb (2026-12-04) |
+| **Sesi berakhir** | 2026-12-04 — sinkronisasi dokumen selesai; perubahan dokumentasi belum di-commit; keputusan D10 dicatat |
 | **Branch** | `docs/enterprise-spec-v2` (dibuat dari `feature/graphql-tickets` == `main`) |
-| **Tindakan terakhir** | 1) Menulis ulang 6 dokumen + 1 file baru (`API_SPEC.md`), mengarsipkan 5 file lama ke `docs/archive/`, menyinkronkan `AGENTS.md`, `LEARNING_RULES.md`, `README.md`. 2) Langkah 3: selaraskan `ARCHITECTURE.md` dengan `API_SPEC.md` (submit tamu = REST `POST /api/public/tickets` **[ASUMSI]**, lacak = `guestTicket`/`publicTicket`), perbaiki rujukan § header, ganti `blue-300/100` → `sky-300/100`, hapus `MilestonePanel` dari daftar komponen, tambah §5 no. 3 & 11, normalisasi indentasi `AGENTS.md`, validasi ulang 17 blok Mermaid (semua OK; 2 `Note` di `ARCHITECTURE` §6 diperbaiki karena `;` mematikan parser mermaid). |
-| **Pekerjaan belum selesai / tak ter-commit** | **Jangan di-commit di branch ini:** `backend/graphql/schema.graphql`, `backend/app/Graphql/`, `backend/graphql/*` (kerja sesi lain — utuh). Tidak ada lagi perubahan milik sesi dokumentasi yang tak ter-commit. |
-| **Aksi berikutnya** | 1) Pengguna meninjau §4.2 Asumsi & §5 Pertanyaan Terbuka → perbaiki dokumen bila perlu. 2) Merge branch ini ke `main` lewat PR pribadi. 3) Mulai Persiapan (A2). |
+| **Tindakan terakhir** | Menyelaraskan `AGENTS.md` dan dokumen aktif `docs/*.md` tentang lookup + FK untuk pilihan domain, Laravel Reverb + Echo tanpa GraphQL subscription, jumlah tabel dan rujukan silang. Dokumen historis `docs/archive/` tetap menjadi arsip v1. |
+| **Pekerjaan belum selesai / tak ter-commit** | Perubahan dokumentasi sesi ini belum di-commit. Perubahan kode yang telah ada sebelumnya (`backend/graphql/schema.graphql`, `backend/app/Graphql/`, `backend/graphql/*`) bukan bagian dari sinkronisasi ini dan tetap dipertahankan. |
+| **Aksi berikutnya** | Tinjau pertanyaan terbuka yang masih tercatat di §5; kemudian buat PR dokumentasi dari branch aktif. |
 
 Aturan:
 

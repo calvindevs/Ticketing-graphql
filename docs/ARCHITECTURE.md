@@ -46,7 +46,7 @@ flowchart LR
 
     subgraph Data["Data Layer"]
         MySQL[(MySQL)]
-        Storage[("Storage Lampiran<br/>public disk / S3 [ASUMSI]")]
+        Storage[("Storage Lampiran<br/>local private disk [ASUMSI]")]
         Jobs[("Tabel jobs / failed_jobs")]
     end
 
@@ -280,10 +280,10 @@ sequenceDiagram
 
 **Alur kunci:**
 
-- Submit internal (requester) maupun submit publik (tamu) sama-sama masuk `pending_verification`.
+- Submit internal (requester) maupun submit publik (tamu) sama-sama masuk `PENDING_VERIFICATION`.
 - **Kode tiket unik** disimpan **hashed**; plaintext hanya ditampilkan sekali di halaman Receipt (dan bisa dikirim ulang via email/WhatsApp — di luar scope dokumen ini).
 - Halaman Track **tanpa sesi**: akses dibuka hanya dengan kombinasi kode tiket + kontak yang cocok.
-- Moderasi oleh `supervisor`/`super_admin`: `pending_verification` → `open` (verifikasi) atau `rejected_spam` (tolak).
+- Moderasi oleh `SUPERVISOR`/`SUPER_ADMIN`: `PENDING_VERIFICATION` → `OPEN` (verifikasi) atau `REJECTED_SPAM` (tolak).
 
 ---
 
@@ -323,7 +323,7 @@ Setiap permukaan adalah **pertahanan terpisah**; keberhasilan cek di satu permuk
 
 - `@guard(with: ["web"])` untuk query/mutation yang butuh sesi.
 - `@can` / `@policy` untuk cek aksi per-objek (mis. `@can(action: "update", model: "Ticket")`).
-- Rule bisnis (role `super_admin`, `supervisor`, `technician`, `requester`) diekspresikan di **Laravel Policy**, bukan di resolver.
+- Rule bisnis (role `SUPER_ADMIN`, `SUPERVISOR`, `TECHNICIAN`, `REQUESTER`) diekspresikan di **Laravel Policy**, bukan di resolver.
 
 ### 8.2 Permukaan 2 — WebSocket (`routes/channels.php`)
 
@@ -359,7 +359,7 @@ Middleware default `api.php` **tidak cukup** — setiap endpoint REST wajib mema
 
 ## 9. Penguatan State Machine di Server
 
-Status tiket adalah **enum 11 nilai** (`pending_verification`, `open`, `assigned`, `scheduled`, `in_progress`, `pending`, `escalated`, `resolved`, `closed`, `reopened`, `rejected_spam`) dan hanya boleh berubah melalui transisi legal.
+Status tiket memakai 11 nilai pada tabel lookup `ticket_statuses` dengan kode UPPER_SNAKE_CASE dan foreign key `tickets.status_code` → `ticket_statuses.code`. Semua pilihan domain memakai tabel lookup; transisi divalidasi dari `status_transitions`.
 
 - Validasi berada di **domain service backend** (mis. `TicketTransitionService`) yang dipanggil mutation GraphQL — **bukan** di tombol UI, dan bukan sekadar sembunyikan tombol di frontend.
 - Setiap transisi memeriksa **kombinasi status asal → tujuan dan role pelaku**; transisi ilegal menghasilkan error GraphQL, bukan data yang tersimpan setengah jadi.
@@ -373,7 +373,7 @@ Status tiket adalah **enum 11 nilai** (`pending_verification`, `open`, `assigned
 ### 10.1 MySQL
 
 - **Composite index** pada pola query dominan:
-  - `tickets (status, priority, created_at)` — filter dashboard & daftar tiket.
+  - `tickets (status_code, priority_code, created_at)` — filter dashboard & daftar tiket.
   - `messages (ticket_id, created_at)` — ambil chat per tiket terbaru.
 - **Eager loading `with()`** pada relasi yang pasti dirender (ticket → category, room, assignee) untuk menghindari N+1.
 - **Batch loader Lighthouse** + directive `@with` pada field relasi yang sering diakses dalam daftar (mis. `User.tickets`) — N+1 di GraphQL tidak terlihat dari query count biasanya, jadi wajib diperiksa dengan debugbar/logs.
@@ -438,6 +438,6 @@ Sumber tunggal: **`docs/UI_SPECIFICATION.md`** — tabel ini hanya ringkasan kon
 - Endpoint submit tamu: REST `POST /api/public/tickets` (default saat ini, **[ASUMSI]**) vs mutation GraphQL `createPublicTicket` — konfirmasi di `docs/STATUS.md` §5 no. 3.
 - Driver queue jangka panjang: **database vs Redis** (database dipakai dulu sebagai default sederhana).
 - Rencana retensi `audit_logs` (durasi & cara pangkasan).
-- Model storage lampiran jangka panjang: disk lokal vs S3-compatible.
+- Default storage lampiran adalah disk lokal privat; S3-compatible dapat dipertimbangkan bila kapasitas berubah (lihat DATABASE §2.11 dan STATUS A26).
 
 > **Catatan:** penanda **[ASUMSI]** beserta alasan singkatnya terdapat pada bagian: 4 (parameter OTP), 5 (polling tamu 60 detik & notifikasi queue), 6 (rate limit form tamu), 7 (limit depth/complexity/rate limit publik), 10.1 (retensi audit log), 10.2 (limit depth/complexity, upload multipart), 10.3 (driver queue database, single server Reverb), dan sebaran lain yang menandai default teknis sebelum keputusan resmi pengguna.

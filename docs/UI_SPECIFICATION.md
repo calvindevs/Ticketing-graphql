@@ -6,7 +6,7 @@
 >
 > **Cakupan inkremen (sudah dikonfirmasi pengguna 2026-12-04, D8 di `docs/STATUS.md`):** Persiapan 15 jam; Increment 1–4 masing-masing 45 jam; Increment 5 30 jam; laporan + buffer 50 jam; total 275 jam; satu orang; 5 jam/hari. Angka ini mengikat perencanaan bab laporan (`docs/ROADMAP.md`).
 >
-> Penanda **[ASUMSI]** menandai setiap keputusan default yang belum ditetapkan pengguna, disertai alasan singkat. Kontrak kanonikal (role, status enum, prioritas, SLA, chat, portal tamu) wajib konsisten dengan dokumen lain — jangan mengarang di luar kontrak.
+> Penanda **[ASUMSI]** menandai setiap keputusan default yang belum ditetapkan pengguna, disertai alasan singkat. Kontrak kanonikal (role, status lookup, prioritas, SLA, chat, portal tamu) wajib konsisten dengan dokumen lain — jangan mengarang di luar kontrak.
 
 ---
 
@@ -49,9 +49,9 @@ Keluarga huruf memakai _default_ Tailwind (`ui-sans-serif, system-ui, …`) kare
 ### 1.3 Aturan Warna Ketat
 
 1. **Dilarang membuat nuansa biru/abu baru di luar 7 token.** Variasi visual (teks sekunder, isian _chart_, garis pemisah) hanya boleh berasal dari **opasitas/alpha token yang ada**, bukan hex baru.
-2. **Merah & hijau sekunder HANYA untuk badge status/SLA** (mis. `resolved`, `closed`, `escalated`, `rejected_spam`, _overdue_) [ASUMSI]: alasan — kontras status akhir/peringatan tidak dapat diwakili biru tanpa menurunkan keterbacaan, dan pembatasan ini menjaga palet utama tetap 7 token.
+2. **Merah & hijau sekunder HANYA untuk badge status/SLA** (mis. `RESOLVED`, `CLOSED`, `ESCALATED`, `REJECTED_SPAM`, _overdue_) [ASUMSI]: alasan — kontras status akhir/peringatan tidak dapat diwakili biru tanpa menurunkan keterbacaan, dan pembatasan ini menjaga palet utama tetap 7 token.
 3. Ikon, ilustrasi, dan grafik memakai 7 token; **garis _chart_** `#3b82f6`, **aksen** `#93c5fd`, **isian utama** `#2563eb` (boleh dengan alpha).
-4. _Badge_ prioritas `critical` memakai merah sekunder [ASUMSI]: alasan — penonjolan kritis perlu pembeda segera; termasuk kategori "badge" sehingga masih dalam pengecualian butir 2.
+4. _Badge_ prioritas `CRITICAL` memakai merah sekunder [ASUMSI]: alasan — penonjolan kritis perlu pembeda segera; termasuk kategori "badge" sehingga masih dalam pengecualian butir 2.
 5. Setiap komponen baru wajib memakai token yang sudah ada; jika butuh warna lain, **berhenti dan tandai [ASUMSI]** — jangan menambah hex sendiri.
 
 ---
@@ -94,10 +94,10 @@ Penamaan rute di bawah adalah **default [ASUMSI]** (alasan: PRD tidak menetapkan
 
 | Role                | Menu _sidebar_ (urut)                                                                                      | Rute default [ASUMSI]                                                                                                                                 |
 | :------------------ | :--------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `super_admin`       | Dashboard, Moderation, Master Data, SLA, Audit Log, Analytics                                              | `/admin/dashboard`, `/admin/moderation`, `/admin/master-data`, `/admin/sla-policy`, `/admin/audit-log`, `/admin/analytics`                             |
-| `supervisor`        | Dashboard, Triase, Tickets, Jadwal, Analytics                                                               | `/supervisor/dashboard`, `/supervisor/triage`, `/supervisor/tickets`, `/supervisor/schedule`, `/supervisor/analytics`                                  |
-| `technician`        | Dashboard, My Tickets, Jadwal, Assets                                                                       | `/technician/dashboard`, `/technician/tickets`, `/technician/schedule`, `/technician/assets`                                                            |
-| `requester`         | Dashboard, My Tickets, Create Ticket                                                                        | `/requester/dashboard`, `/requester/tickets`, `/requester/tickets/create`                                                                              |
+| `SUPER_ADMIN`       | Dashboard, Moderation, Master Data, SLA, Audit Log, Analytics                                              | `/admin/dashboard`, `/admin/moderation`, `/admin/master-data`, `/admin/sla-policy`, `/admin/audit-log`, `/admin/analytics`                             |
+| `SUPERVISOR`        | Dashboard, Triase, Tickets, Jadwal, Analytics                                                               | `/supervisor/dashboard`, `/supervisor/triage`, `/supervisor/tickets`, `/supervisor/schedule`, `/supervisor/analytics`                                  |
+| `TECHNICIAN`        | Dashboard, My Tickets, Jadwal, Assets                                                                       | `/technician/dashboard`, `/technician/tickets`, `/technician/schedule`, `/technician/assets`                                                            |
+| `REQUESTER`         | Dashboard, My Tickets, Create Ticket                                                                        | `/requester/dashboard`, `/requester/tickets`, `/requester/tickets/create`                                                                              |
 | Semua role internal | — (bukan menu, melainkan rute bersama)                                                                      | `/tickets/:id` (detail tiket, panel dibedakan per role)                                                                                                |
 | Tamu publik         | Tanpa _sidebar_; akses via tautan/beranda publik                                                            | `/pengaduan`, `/pengaduan/terkirim`, `/lacak`                                                                                                          |
 
@@ -133,11 +133,11 @@ Setiap halaman menyebut **Route**, **Isi**, **Komponen**, dan **Aksi**. Tombol a
 
 #### A2. Moderasi Tiket Tamu/Spam — Route `/admin/moderation`
 
-- **Isi:** antrean tiket berstatus `pending_verification`; tiap baris/kartu menampilkan kode tiket, judul, identitas siswa + kelas, kontak pelapor, jumlah lampiran, waktu submit; panel detail memuat deskripsi + lampiran.
+- **Isi:** antrean tiket berstatus `PENDING_VERIFICATION`; tiap baris/kartu menampilkan kode tiket, judul, identitas siswa + kelas, kontak pelapor, jumlah lampiran, waktu submit; panel detail memuat deskripsi + lampiran.
 - **Komponen:** `TicketFilterBar`, `StatusBadge`, `ConfirmDialog`, `EmptyState`, `TimelineStatus`.
 - **Aksi:**
-  - **Verifikasi** → status berubah ke `open` (masuk alur tiket internal) — lewat `ConfirmDialog`.
-  - **Tolak Spam** → status `rejected_spam` — lewat `ConfirmDialog` dengan **alasan penolakan wajib diisi** [ASUMSI]: alasan — audit moderasi memerlukan jejak alasan, tanpa mengubah enum status.
+  - **Verifikasi** → status berubah ke `OPEN` (masuk alur tiket internal) — lewat `ConfirmDialog`.
+  - **Tolak Spam** → status `REJECTED_SPAM` — lewat `ConfirmDialog` dengan **alasan penolakan wajib diisi** [ASUMSI]: alasan — audit moderasi memerlukan jejak alasan, tanpa menambah kode status lookup.
   - **Buka detail** untuk melihat lampiran sebelum memutuskan.
 
 #### A3. Master Data — Route `/admin/master-data`
@@ -148,7 +148,7 @@ Setiap halaman menyebut **Route**, **Isi**, **Komponen**, dan **Aksi**. Tombol a
 
 #### A4. Kebijakan SLA — Route `/admin/sla-policy`
 
-- **Isi:** tabel 4 prioritas → waktu _response_ & _resolution_; catatan aturan **pause saat status `pending`/`pending_verification`**; legenda ketiga kondisi _countdown_ (aman `#2563eb`, mendekati limit `#3b82f6`, lewat limit = badge merah).
+- **Isi:** tabel 4 prioritas → waktu _response_ & _resolution_; catatan aturan **pause saat status `PENDING`/`PENDING_VERIFICATION`**; legenda ketiga kondisi _countdown_ (aman `#2563eb`, mendekati limit `#3b82f6`, lewat limit = badge merah).
 - **Komponen:** tabel data, `PriorityBadge`, `SlaCountdown` (contoh _preview_), `ConfirmDialog`.
 - **Aksi:** ubah nilai SLA per prioritas [ASUMSI nilai awal persis seperti tabel asumsi SLA di Bagian 1 kontrak: low 8 jam kerja/3 hari kerja; medium 4 jam/2 hari; high 2 jam/1 hari; critical 30 menit/4 jam].
 
@@ -180,7 +180,7 @@ Setiap halaman menyebut **Route**, **Isi**, **Komponen**, dan **Aksi**. Tombol a
 
 - **Isi:** `TicketFilterBar` + tabel: `id`, judul, pelapor, teknisi, `StatusBadge`, `PriorityBadge`, `SlaCountdown`, tanggal, aksi.
 - **Komponen:** `TicketFilterBar`, `StatusBadge`, `PriorityBadge`, `SlaCountdown`, `ConfirmDialog`, `AssetPicker`/`RoomPicker` (via form jadwal/aset).
-- **Aksi** (semua perubahan konsekuensial lewat `ConfirmDialog`): **Verifikasi**, **Assign/Reassign**, **Set Prioritas**, **Jadwalkan**, **Eskalasi**, **Resolve**, **Reopen**, **Tutup** (→ `closed`; ketersediaan tombol mengikuti aturan transisi status di `docs/PRD.md` — enum 11 status memuat `closed`).
+- **Aksi** (semua perubahan konsekuensial lewat `ConfirmDialog`): **Verifikasi**, **Assign/Reassign**, **Set Prioritas**, **Jadwalkan**, **Eskalasi**, **Resolve**, **Reopen**, **Tutup** (→ `CLOSED`; ketersediaan tombol mengikuti aturan transisi status di `docs/PRD.md` — 11 status pada tabel lookup memuat `CLOSED`).
 
 #### B3. Monitoring SLA/Overdue — Route `/supervisor/sla-monitor`
 
@@ -252,7 +252,7 @@ Setiap halaman menyebut **Route**, **Isi**, **Komponen**, dan **Aksi**. Tombol a
 
 - **Isi (±65% : ±35%):** panel kiri `ChatBox` dengan teknisi (tanpa toggle Internal Note — **pesan `is_internal` tidak dikirim ke UI sama sekali**, bukan sekadar disembunyikan); panel kanan: `StatusBadge`, **timeline status** (`TimelineStatus`), **jadwal yang ditetapkan**, ringkasan tiket. **Tanpa** `SlaCountdown`, **tanpa** Internal Note, **tanpa** data internal (nama teknisi boleh tampil [ASUMSI]).
 - **Komponen:** `ChatBox`, `TimelineStatus`, `StatusBadge`, `CsatRating`, `NotificationBell`.
-- **Aksi:** kirim pesan & lampiran (≤5 file); saat status `resolved`: **Rating CSAT** `CsatRating` bintang 1–5 (sekali per tiket [ASUMSI]: alasan — agar agregat CSAT tidak bias oleh rating berulang); balasan pesan.
+- **Aksi:** kirim pesan & lampiran (≤5 file); saat status `RESOLVED`: **Rating CSAT** `CsatRating` bintang 1–5 (sekali per tiket [ASUMSI]: alasan — agar agregat CSAT tidak bias oleh rating berulang); balasan pesan.
 
 > **Notifikasi in-app:** requester menerima toast + lonceng pada **NotificationBell** saat status berubah/ditugaskan/pesan baru; versi awal **tanpa** _browser push_ (lihat Bagian 5).
 
@@ -281,7 +281,7 @@ flowchart LR
 #### E2. Layar 2 — Receipt (Bukti & Kode Tiket) — Route `/pengaduan/terkirim`
 
 - **Isi:** **kode tiket unik** ditampilkan besar dan kontras (`#0f172a`), instruksi **simpan/screenshot kode** untuk pelacakan, ringkasan (judul, waktu submit, kontak, jumlah lampiran), estimasi langkah berikutnya (verifikasi admin) tanpa menampilkan SLA.
-- **Komponen:** kartu `#ffffff` `rounded-2xl`, tombol **Salin Kode** [ASUMSI], `StatusBadge` `pending_verification`.
+- **Komponen:** kartu `#ffffff` `rounded-2xl`, tombol **Salin Kode** [ASUMSI], `StatusBadge` `PENDING_VERIFICATION`.
 - **Aksi:** **Lacak Status** (menuju Layar 3), **Buat Pengaduan Lain**.
 
 #### E3. Layar 3 — Lacak Status — Route `/lacak`
@@ -297,7 +297,7 @@ flowchart LR
 
 #### E4. Catatan Moderasi
 
-Tiket hasil submit tamu **selalu** masuk berstatus `pending_verification` dan muncul di antrean moderasi **super_admin / supervisor** (Bagian A2/B2). Tiket baru tampil bagi internal hanya setelah **Verifikasi**; **Tolak Spam** menghasilkan `rejected_spam` dan menyembunyikannya dari pelacak publik [ASUMSI perilaku tampil setelah ditolak]: alasan — kontrak tidak merinci tampilan tiket ditolak pada Layar 3; keputusan paling konservatif adalah tidak menampilkan detail internal ke publik.
+Tiket hasil submit tamu **selalu** masuk berstatus `PENDING_VERIFICATION` dan muncul di antrean moderasi **super_admin / supervisor** (Bagian A2/B2). Tiket baru tampil bagi internal hanya setelah **Verifikasi**; **Tolak Spam** menghasilkan `REJECTED_SPAM` dan menyembunyikannya dari pelacak publik [ASUMSI perilaku tampil setelah ditolak]: alasan — kontrak tidak merinci tampilan tiket ditolak pada Layar 3; keputusan paling konservatif adalah tidak menampilkan detail internal ke publik.
 
 ---
 
@@ -308,9 +308,9 @@ Aturan struktural: **pisahkan _layout_ dari logika _state_ (Pinia) serta _query/
 | # | Komponen         | Tanggung jawab & perilaku kunci                                                                                                                                                                                                                                                              | Dipakai di (≥2 halaman)                                                                                          |
 | :- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- |
 | 1 | `MetricCard`     | Kartu statistik: angka tebal `#0f172a`, label, keterangan tren, _icon badge_ bulat `#e0f2fe`; permukaan `#ffffff` `rounded-2xl`.                                                                                                                                                              | Dashboard super_admin, supervisor, technician, requester                                                          |
-| 2 | `StatusBadge`    | Badge untuk **11 status** enum (tabel peta warna di bawah); prop `status` saja — label & warna terpusat.                                                                                                                                                                                      | Semua halaman daftar & detail tiket                                                                              |
-| 3 | `PriorityBadge`  | Badge 4 prioritas (`low`, `medium`, `high`, `critical`) — tabel peta di bawah.                                                                                                                                                                                                                | Daftar tiket semua role, form buat tiket, kebijakan SLA                                                          |
-| 4 | `SlaCountdown`   | Hitung mundur _response/resolution_; **pause** saat `pending`/`pending_verification` (label "Dijeda"); warna: aman `#2563eb`, mendekati limit `#3b82f6`, lewat limit = **badge merah**; angka memakai _font_ tabular [ASUMSI] agar tidak "goyang".                                              | Dashboard supervisor, manajemen tiket, monitoring SLA, detail tiket                                               |
+| 2 | `StatusBadge`    | Badge untuk **11 status** dari tabel lookup (tabel peta warna di bawah); prop `status` saja — label & warna terpusat.                                                                                                                                                                                      | Semua halaman daftar & detail tiket                                                                              |
+| 3 | `PriorityBadge`  | Badge 4 prioritas (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) — tabel peta di bawah.                                                                                                                                                                                                                | Daftar tiket semua role, form buat tiket, kebijakan SLA                                                          |
+| 4 | `SlaCountdown`   | Hitung mundur _response/resolution_; **pause** saat `PENDING`/`PENDING_VERIFICATION` (label "Dijeda"); warna: aman `#2563eb`, mendekati limit `#3b82f6`, lewat limit = **badge merah**; angka memakai _font_ tabular [ASUMSI] agar tidak "goyang".                                              | Dashboard supervisor, manajemen tiket, monitoring SLA, detail tiket                                               |
 | 5 | `TicketFilterBar`| _Search_ + filter `status`, `prioritas`, `kategori`, `rentang tanggal`; **debounce** pencarian **300 ms** [ASUMSI]; tombol reset; dapat dipakai sebagai _toolbar_ tabel non-tiket (master data, audit log).                                                                                      | My Tickets, daftar tugas, manajemen tiket, master data, audit log                                                 |
 | 6 | `ChatBox`        | Satu ruang per tiket (channel `ticket.{id}`); _bubble_ masuk `#f1f5f9`/teks `#0f172a`, keluar `#2563eb`/teks putih; mode **Internal Note** `#e0f2fe` + aksen `#2563eb`; _typing indicator_ "Sedang mengetik..."; _read receipts_; lampiran ≤5 file/pesan (jpg/jpeg/png/webp ≤5 MB; pdf/docx/xlsx ≤10 MB); input `rounded-xl` fokus `#93c5fd`. | Detail tiket technician, detail tiket requester, (admin bila ada akses)                                            |
 | 7 | `InternalNoteBadge` | Label kecil `#e0f2fe` + teks/aksen `#2563eb` bertuliskan "Internal Note"; dirender **hanya** untuk pesan `is_internal` pada role berwenang.                                                                                                                                                 | ChatBox (mode internal), detail tiket technician                                                                  |
@@ -321,7 +321,7 @@ Aturan struktural: **pisahkan _layout_ dari logika _state_ (Pinia) serta _query/
 | 12| `NotificationBell` | Lonceng dengan _badge_ jumlah notifikasi belum dibaca (`#2563eb`); panel daftar notifikasi in-app (status berubah, ditugaskan, pesan baru); menandai sudah dibaca.                                                                                                                            | Top header semua role internal                                                                                    |
 | 13| `EmptyState`     | Ilustrasi/ikon + pesan + aksi sekunder; memakai token `#e0f2fe`/`#2563eb` tanpa warna baru.                                                                                                                                                                                                  | Semua halaman daftar                                                                                              |
 | 14| `ConfirmDialog`  | Modal `#ffffff` `rounded-2xl` atas latar `#0f172a` (alpha); konfirmasi aksi destruktif/status; fokus terkunci di dialog; tombol utama `#2563eb`.                                                                                                                                             | Moderasi, manajemen tiket, master data, hapus jadwal                                                              |
-| 15| `CsatRating`     | Rating bintang 1–5 saat status `resolved`; bintang terpilih `#2563eb`, kosong `#93c5fd`; sekali kirim [ASUMSI]; menampilkan pesan terima kasih setelah submit.                                                                                                                                | Detail tiket requester, ringkasan CSAT (dasar versi awal)                                                          |
+| 15| `CsatRating`     | Rating bintang 1–5 saat status `RESOLVED`; bintang terpilih `#2563eb`, kosong `#93c5fd`; sekali kirim [ASUMSI]; menampilkan pesan terima kasih setelah submit.                                                                                                                                | Detail tiket requester, ringkasan CSAT (dasar versi awal)                                                          |
 
 ### 4.1 Peta Warna `StatusBadge` (11 status)
 
@@ -329,17 +329,17 @@ Variasi antar-status **biru** dibedakan lewat gaya (solid/tint/outline) dan ikon
 
 | Status                | Label                | Gaya badge                                                                                     |
 | :-------------------- | :------------------- | :--------------------------------------------------------------------------------------------- |
-| `pending_verification`| Pending Verification | Tint: bg `#e0f2fe`, teks `#2563eb`                                                            |
-| `open`                | Open                 | Outline: bg `#ffffff`, border `#93c5fd`, teks `#2563eb`                                        |
-| `assigned`            | Assigned             | Tint: bg `#e0f2fe`, teks `#2563eb` + ikon                                                       |
-| `scheduled`           | Scheduled            | Tint + border: bg `#e0f2fe`, border `#93c5fd`, teks `#2563eb`                                   |
-| `in_progress`         | In Progress          | Solid: bg `#2563eb`, teks `#ffffff`                                                             |
-| `pending`             | Pending              | Netral: bg `#f1f5f9`, border `#93c5fd`, teks `#0f172a`                                          |
-| `escalated`           | Escalated            | **Merah sekunder** [ASUMSI]                                                                     |
-| `resolved`            | Resolved             | **Hijau sekunder** [ASUMSI]                                                                     |
-| `closed`              | Closed               | **Hijau sekunder, gaya outline** [ASUMSI]                                                       |
-| `reopened`            | Reopened             | Outline `#93c5fd`/`#2563eb` + ikon refresh (pembeda dari `open`)                                 |
-| `rejected_spam`       | Rejected-Spam        | **Merah sekunder** [ASUMSI]                                                                     |
+| `PENDING_VERIFICATION`| Pending Verification | Tint: bg `#e0f2fe`, teks `#2563eb`                                                            |
+| `OPEN`                | Open                 | Outline: bg `#ffffff`, border `#93c5fd`, teks `#2563eb`                                        |
+| `ASSIGNED`            | Assigned             | Tint: bg `#e0f2fe`, teks `#2563eb` + ikon                                                       |
+| `SCHEDULED`           | Scheduled            | Tint + border: bg `#e0f2fe`, border `#93c5fd`, teks `#2563eb`                                   |
+| `IN_PROGRESS`         | In Progress          | Solid: bg `#2563eb`, teks `#ffffff`                                                             |
+| `PENDING`             | Pending              | Netral: bg `#f1f5f9`, border `#93c5fd`, teks `#0f172a`                                          |
+| `ESCALATED`           | Escalated            | **Merah sekunder** [ASUMSI]                                                                     |
+| `RESOLVED`            | Resolved             | **Hijau sekunder** [ASUMSI]                                                                     |
+| `CLOSED`              | Closed               | **Hijau sekunder, gaya outline** [ASUMSI]                                                       |
+| `REOPENED`            | Reopened             | Outline `#93c5fd`/`#2563eb` + ikon refresh (pembeda dari `OPEN`)                                 |
+| `REJECTED_SPAM`       | Rejected-Spam        | **Merah sekunder** [ASUMSI]                                                                     |
 
 > Merah/hijau sekunder hanya untuk badge status & SLA (Bagian 1.3); hex pastinya dipilih sekali di variabel Tailwind dan tidak dipakai di elemen lain [ASUMSI].
 
@@ -347,10 +347,10 @@ Variasi antar-status **biru** dibedakan lewat gaya (solid/tint/outline) dan ikon
 
 | Prioritas  | Gaya badge                                          |
 | :--------- | :-------------------------------------------------- |
-| `low`      | Netral: bg `#f1f5f9`, teks `#0f172a`                |
-| `medium`   | Tint: bg `#e0f2fe`, teks `#2563eb`                  |
-| `high`     | Solid: bg `#2563eb`, teks `#ffffff`                 |
-| `critical` | **Merah sekunder** [ASUMSI] (lihat Bagian 1.3 butir 4) |
+| `LOW`      | Netral: bg `#f1f5f9`, teks `#0f172a`                |
+| `MEDIUM`   | Tint: bg `#e0f2fe`, teks `#2563eb`                  |
+| `HIGH`     | Solid: bg `#2563eb`, teks `#ffffff`                 |
+| `CRITICAL` | **Merah sekunder** [ASUMSI] (lihat Bagian 1.3 butir 4) |
 
 ---
 
@@ -359,7 +359,7 @@ Variasi antar-status **biru** dibedakan lewat gaya (solid/tint/outline) dan ikon
 1. **Chat real-time:** pesan masuk tampil **< 1 detik tanpa reload** melalui channel `ticket.{id}` (Laravel Reverb + Laravel Echo pada _frontend_); _bubble_ baru ditambahkan optimistis lalu direkonsiliasi dengan Apollo cache.
 2. **Typing indicator & read receipts** hidup dalam `ChatBox` (label "Sedang mengetik..." dan status terbaca per pesan).
 3. **Notifikasi in-app:** setiap perubahan status, penugasan (assign/reassign), dan pesan baru memicu **toast** (bottom-right, kartu `#ffffff` `rounded-2xl`) **dan** penambahan badge pada `NotificationBell` (`#2563eb`).
-4. **Daftar tiket _live_:** perubahan status tiket ter-update pada daftar/tabel yang sedang terbuka tanpa _refresh_ (subscription/invalidasi cache Apollo).
+4. **Daftar tiket _live_:** perubahan status tiket ter-update pada daftar/tabel yang sedang terbuka tanpa _refresh_ (event Reverb/Echo yang memperbarui cache Apollo).
 5. **Status SLA** pada `SlaCountdown` diperbarui berkala; saat masuk kondisi _overdue_, badge merah muncul langsung + notifikasi in-app.
 6. **Versi awal = in-app saja.** **Browser push** baru di **Increment 5** (future work) [ASUMSI]: alasan — kontrak menetapkan notifikasi in-app dulu, push browser diinkremen terakhir.
 7. **Portal tamu tanpa WebSocket:** pembaruan via **polling ±60 detik** pada Layar 3 [ASUMSI].
@@ -394,8 +394,8 @@ Saat meminta AI _coding agent_ membangun halaman/komponen Vue 3:
 1. **Rujukan wajib:** file ini (`docs/UI_SPECIFICATION.md`) beserta gambar _mockup_ (mis. hasil Stitch) yang bersangkutan; untuk logika di luar UI (state machine, kontrak GraphQL, skema tabel) rujuk `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DATABASE.md` — **jangan mengarang di luar kontrak**.
 2. **Warna:** hanya 7 token Bagian 1 (+ merah/hijau sekunder **terbatas** untuk badge status/SLA sesuai Bagian 1.3). **Jangan menambah warna baru**, jangan mengganti hex, jangan membuat nuansa biru/abu lain — variasi hanya lewat opasitas token yang ada.
 3. **Radius & proporsi:** `rounded-2xl` untuk kartu/modal/tabel, `rounded-xl` untuk tombol/input/tab, _sidebar_ `240px`, detail tiket ±65% chat / ±35% panel kanan.
-4. **Pisahkan _layout_ dari logika:** komponen presentasional menerima props/slot; `query`/`mutation`/`subscription` Apollo dan _state_ Pinia berada di `composables`/`stores`, bukan di dalam komponen tampilan. Komponen tetap reusable di ≥2 halaman.
-5. **Kontrak kanonikal:** 4 role internal + tamu publik; **11 status** dan **4 prioritas** enum tidak boleh ditambah/diubah; label badge sesuai tabel Bagian 4.1/4.2; portal tamu 3 layar tanpa SLA/internal note; chat satu ruang per tiket dengan mode Internal Note.
+4. **Pisahkan _layout_ dari logika:** komponen presentasional menerima props/slot; `query`/`mutation` Apollo dan listener Reverb/Echo dan _state_ Pinia berada di `composables`/`stores`, bukan di dalam komponen tampilan. Komponen tetap reusable di ≥2 halaman.
+5. **Kontrak kanonikal:** 4 role internal + tamu publik; **11 status** dan **4 prioritas** kode lookup tidak boleh ditambah/diubah tanpa revisi kontrak; label badge sesuai tabel Bagian 4.1/4.2; portal tamu 3 layar tanpa SLA/internal note; chat satu ruang per tiket dengan mode Internal Note.
 6. **Keamanan UI:** pesan `is_internal` tidak boleh dirender untuk requester/tamu — dan penyembunyian dilakukan di server, bukan hanya lewat `v-if`.
 7. **Rute & aksi:** ikuti rute default Bagian 2.3; aksi status mengikuti _state machine_ `docs/PRD.md`. Bila menemukan celah keputusan yang belum ditetapkan pengguna, **tandai [ASUMSI] + alasan** — jangan memutuskan sendiri diam-diam.
 8. **Inkremen:** patuhi pembatasan versi awal vs future work (in-app notifikasi dulu, kalender daftar dulu, 1 rekap analytics + 1 template PDF, audit/CSAT/riwayat aset versi dasar) agar lingkup Increment 1–5 tetap terkendali.

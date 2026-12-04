@@ -58,12 +58,14 @@ Proyek dikembangkan dengan **Incremental Development** dalam 5 inkremen (detail,
 
 ### 3.1 Empat Role Internal (Terverifikasi OTP Email)
 
-| Role (enum) | Nama | Tanggung Jawab Utama | Hak Akses Ringkas |
+Role **bukan enum**, melainkan **tabel lookup `roles`** dengan kode kanonikal UPPER_SNAKE_CASE — empat nilai `SUPER_ADMIN`, `SUPERVISOR`, `TECHNICIAN`, `REQUESTER` (isi seeder di `docs/LOOKUP_REFERENCE.md` §3.1). Daftar dan label tampilan diambil dari kolom `name`, sedangkan otorisasi teknis tetap di Policy kode (Laravel Policy + directive `@can`/`@guard`). Matriks hak akses di §6 dan §7 tidak berubah — hanya kodenya yang memakai huruf besar.
+
+| Kode (tabel `roles`) | Nama | Tanggung Jawab Utama | Hak Akses Ringkas |
 | :--- | :--- | :--- | :--- |
-| `super_admin` | **Super Admin** | Master data, kebijakan, moderasi, audit | Kelola pengguna & role, kategori, ruangan, aset, kebijakan SLA; moderasi tiket tamu/spam; audit log penuh; analitik & export PDF |
-| `supervisor` | **Supervisor / Dispatcher** | Triase & pengawasan SLA | Triase kategori & prioritas, assign/reassign teknisi, monitoring SLA/overdue, penjadwalan pengerjaan, verifikasi tiket masuk |
-| `technician` | **Technician / Agent** (divisi IT Support & Sarpras) | Eksekusi penanganan | Menangani tiket yang ditugaskan, chat real-time, menulis Internal Note, jadwal pengerjaan di kalender, log perbaikan aset |
-| `requester` | **Internal Requester** (Guru, Siswa, Staf TU) | Pelapor & pemantau | Membuat tiket dengan pilihan ruangan & aset, chat real-time per tiket, memantau jadwal & status, notifikasi real-time, rating kepuasan (CSAT) |
+| `SUPER_ADMIN` | **Super Admin** | Master data, kebijakan, moderasi, audit | Kelola pengguna & role, kategori, ruangan, aset, kebijakan SLA; moderasi tiket tamu/spam; audit log penuh; analitik & export PDF |
+| `SUPERVISOR` | **Supervisor / Dispatcher** | Triase & pengawasan SLA | Triase kategori & prioritas, assign/reassign teknisi, monitoring SLA/overdue, penjadwalan pengerjaan, verifikasi tiket masuk |
+| `TECHNICIAN` | **Technician / Agent** (divisi IT Support & Sarpras) | Eksekusi penanganan | Menangani tiket yang ditugaskan, chat real-time, menulis Internal Note, jadwal pengerjaan di kalender, log perbaikan aset |
+| `REQUESTER` | **Internal Requester** (Guru, Siswa, Staf TU) | Pelapor & pemantau | Membuat tiket dengan pilihan ruangan & aset, chat real-time per tiket, memantau jadwal & status, notifikasi real-time, rating kepuasan (CSAT) |
 
 ### 3.2 Public Guest Portal (Tanpa Akun)
 
@@ -139,39 +141,43 @@ flowchart LR
 **Moderasi & anti-spam (alur admin):**
 
 1. Semua tiket tamu (dan tiket internal) masuk **Pending Verification** terlebih dahulu.
-2. Supervisor / Super Admin memilih: **Verifikasi** → `Open` (masuk antrean triase) atau **Tolak sebagai spam/iseng** → `Rejected-Spam` (dengan alasan).
-3. Tiket `Rejected-Spam` **tidak pernah masuk antrean teknisi** dan tidak menghitung SLA, sehingga antrean & SLA teknisi tidak terganggu.
-4. Super Admin dapat memulihkan salah moderasi: `Rejected-Spam` → `Open`.
+2. Supervisor / Super Admin memilih: **Verifikasi** → `OPEN` (masuk antrean triase) atau **Tolak sebagai spam/iseng** → `REJECTED_SPAM` (dengan alasan).
+3. Tiket `REJECTED_SPAM` **tidak pernah masuk antrean teknisi** dan tidak menghitung SLA, sehingga antrean & SLA teknisi tidak terganggu.
+4. Super Admin dapat memulihkan salah moderasi: `REJECTED_SPAM` → `OPEN`.
 
 ### 4.3 Ticket Lifecycle
 
+**Pilihan domain = tabel lookup.** Status dan prioritas, bersama sumber tiket, status jadwal, dan level eskalasi, menggunakan tabel lookup dengan foreign key ke `code`; tidak ada SQL `ENUM` atau GraphQL enum.  Sebelas status tiket dan empat prioritas tidak lagi disimpan sebagai enum, melainkan sebagai tabel lookup **`ticket_statuses`** dan **`priorities`** dengan kode kanonikal UPPER_SNAKE_CASE (mis. `OPEN`, `CRITICAL`) yang seluruhnya terdaftar di `docs/LOOKUP_REFERENCE.md`. UI hanya menampilkan label dari kolom `name` dan **tidak boleh mengubah kode** tersebut (konsisten dengan `docs/UI_SPECIFICATION.md` §7.5).
+
 #### 4.3.1 Diagram Status (State Diagram)
+
+Setiap transisi pada diagram ini **divalidasi server terhadap tabel `status_transitions`** (kolom `from_status_code`, `to_status_code`, `role_code`, `requires_reason`, `requires_assignee`) — bukan terhadap status yang di-hardcode — dan isinya mengikuti matriks §4.3.2 (lihat `docs/LOOKUP_REFERENCE.md` §3.3). Aturan bisnis di PRD ini tetap menang bila berbeda dengan isi seeder.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> pending_verification: Submit (requester / tamu)
-    pending_verification --> open: Verifikasi (supervisor / super_admin)
-    pending_verification --> rejected_spam: Tolak spam (supervisor / super_admin)
-    rejected_spam --> open: Pulihkan (super_admin)
-    open --> assigned: Assign teknisi (supervisor)
-    assigned --> scheduled: Jadwalkan (supervisor / technician)
-    assigned --> in_progress: Mulai kerja (technician)
-    scheduled --> in_progress: Mulai kerja (technician)
-    in_progress --> pending: Tahan (technician)
-    pending --> in_progress: Lanjut (technician)
-    in_progress --> resolved: Ajukan selesai (technician)
-    in_progress --> escalated: Eskalasi L1 (technician)
-    pending --> escalated: Eskalasi (supervisor)
-    escalated --> in_progress: Tangani kembali (supervisor)
-    escalated --> resolved: Selesai (supervisor / technician)
-    resolved --> reopened: Buka ulang (requester / supervisor / super_admin)
-    resolved --> closed: Tutup manual (supervisor / super_admin)
-    resolved --> closed: Auto-close 72 jam (sistem)
-    closed --> reopened: Buka ulang (super_admin)
-    reopened --> open: Triase ulang (supervisor)
-    open --> closed: Batal (requester)
-    assigned --> closed: Batal (requester)
-    closed --> [*]
+    [*] --> PENDING_VERIFICATION: Submit (REQUESTER / tamu)
+    PENDING_VERIFICATION --> OPEN: Verifikasi (SUPERVISOR / SUPER_ADMIN)
+    PENDING_VERIFICATION --> REJECTED_SPAM: Tolak spam (SUPERVISOR / SUPER_ADMIN)
+    REJECTED_SPAM --> OPEN: Pulihkan (SUPER_ADMIN)
+    OPEN --> ASSIGNED: Assign teknisi (SUPERVISOR)
+    ASSIGNED --> SCHEDULED: Jadwalkan (SUPERVISOR / TECHNICIAN)
+    ASSIGNED --> IN_PROGRESS: Mulai kerja (TECHNICIAN)
+    SCHEDULED --> IN_PROGRESS: Mulai kerja (TECHNICIAN)
+    IN_PROGRESS --> PENDING: Tahan (TECHNICIAN)
+    PENDING --> IN_PROGRESS: Lanjut (TECHNICIAN)
+    IN_PROGRESS --> RESOLVED: Ajukan selesai (TECHNICIAN)
+    IN_PROGRESS --> ESCALATED: Eskalasi L1 (TECHNICIAN)
+    PENDING --> ESCALATED: Eskalasi (SUPERVISOR)
+    ESCALATED --> IN_PROGRESS: Tangani kembali (SUPERVISOR)
+    ESCALATED --> RESOLVED: Selesai (SUPERVISOR / TECHNICIAN)
+    RESOLVED --> REOPENED: Buka ulang (REQUESTER / SUPERVISOR / SUPER_ADMIN)
+    RESOLVED --> CLOSED: Tutup manual (SUPERVISOR / SUPER_ADMIN)
+    RESOLVED --> CLOSED: Auto-close 72 jam (sistem)
+    CLOSED --> REOPENED: Buka ulang (SUPER_ADMIN)
+    REOPENED --> OPEN: Triase ulang (SUPERVISOR)
+    OPEN --> CLOSED: Batal (REQUESTER)
+    ASSIGNED --> CLOSED: Batal (REQUESTER)
+    CLOSED --> [*]
 ```
 
 #### 4.3.2 Matriks Transisi Status (Siapa Boleh Mengubah Apa)
@@ -180,30 +186,35 @@ Aturan ini **divalidasi di sisi server** — bukan sekadar tombol disembunyikan 
 
 | # | Dari | Aksi | Role yang Berhak | Ke | Catatan |
 | :--: | :--- | :--- | :--- | :--- | :--- |
-| 1 | *(baru)* | Submit tiket internal | `requester` | `pending_verification` | Otomatis membuat chat per tiket |
-| 2 | *(baru)* | Submit pengaduan publik | Tamu (tanpa akun) | `pending_verification` | Kode tiket unik diterbitkan |
-| 3 | `pending_verification` | Verifikasi / terima | `supervisor`, `super_admin` | `open` | SLA mulai berjalan |
-| 4 | `pending_verification` | Tolak sebagai spam/iseng | `supervisor`, `super_admin` | `rejected_spam` | Wajib diisi alasan |
-| 5 | `rejected_spam` | Pulihkan salah moderasi | `super_admin` | `open` | |
-| 6 | `open` | Assign teknisi | `supervisor` | `assigned` | Wajib memilih teknisi & divisi |
-| 7 | `assigned` | Jadwalkan pengerjaan | `supervisor`, `technician` | `scheduled` | Validasi bentrok jadwal & jam KBM |
-| 8 | `assigned` | Mulai kerja langsung | `technician` (yang ditugaskan) | `in_progress` | |
-| 9 | `scheduled` | Mulai kerja | `technician` (yang ditugaskan) | `in_progress` | |
-| 10 | `in_progress` | Tahan (tunggu pihak ketiga/komponen/pelapor) | `technician` | `pending` | **SLA berhenti** |
-| 11 | `pending` | Lanjut pengerjaan | `technician` | `in_progress` | SLA berjalan lagi |
-| 12 | `in_progress` | Ajukan selesai | `technician` | `resolved` | Wajib diisi catatan penyelesaian |
-| 13 | `in_progress` | Eskalasi Level 1 | `technician` | `escalated` | Naik ke Supervisor |
-| 14 | `pending` | Eskalasi | `supervisor` | `escalated` | |
-| 15 | `escalated` | Tangani kembali / delegasikan | `supervisor` | `in_progress` | |
-| 16 | `escalated` | Selesai | `supervisor`, `technician` | `resolved` | |
-| 17 | `resolved` | Buka ulang | `requester`, `supervisor`, `super_admin` | `reopened` | Wajib alasan |
-| 18 | `resolved` | Tutup manual | `supervisor`, `super_admin` | `closed` | |
-| 19 | `resolved` | **Auto-close oleh sistem** | Sistem | `closed` | 72 jam tanpa `reopened` [ASUMSI: 72 jam memberi pelapor waktu memberi rating/membuka ulang tanpa menghambat penutupan laporan] |
-| 20 | `closed` | Buka ulang | `super_admin` | `reopened` | Khusus kasus banding; tercatat di audit log |
-| 21 | `reopened` | Triase ulang | `supervisor` | `open` | Kembali ke antrean triase |
-| 22 | `pending_verification`, `open`, `assigned` | Batalkan tiket | `requester` | `closed` | Sebelum pengerjaan dimulai; wajib alasan |
+| 1 | *(baru)* | Submit tiket internal | `REQUESTER` | `PENDING_VERIFICATION` | Otomatis membuat chat per tiket |
+| 2 | *(baru)* | Submit pengaduan publik | Tamu (tanpa akun) | `PENDING_VERIFICATION` | Kode tiket unik diterbitkan |
+| 3 | `PENDING_VERIFICATION` | Verifikasi / terima | `SUPERVISOR`, `SUPER_ADMIN` | `OPEN` | SLA mulai berjalan |
+| 4 | `PENDING_VERIFICATION` | Tolak sebagai spam/iseng | `SUPERVISOR`, `SUPER_ADMIN` | `REJECTED_SPAM` | Wajib diisi alasan |
+| 5 | `REJECTED_SPAM` | Pulihkan salah moderasi | `SUPER_ADMIN` | `OPEN` | |
+| 6 | `OPEN` | Assign teknisi | `SUPERVISOR` | `ASSIGNED` | Wajib memilih teknisi & divisi |
+| 7 | `ASSIGNED` | Jadwalkan pengerjaan | `SUPERVISOR`, `TECHNICIAN` | `SCHEDULED` | Validasi bentrok jadwal & jam KBM |
+| 8 | `ASSIGNED` | Mulai kerja langsung | `TECHNICIAN` (yang ditugaskan) | `IN_PROGRESS` | |
+| 9 | `SCHEDULED` | Mulai kerja | `TECHNICIAN` (yang ditugaskan) | `IN_PROGRESS` | |
+| 10 | `IN_PROGRESS` | Tahan (tunggu pihak ketiga/komponen/pelapor) | `TECHNICIAN` | `PENDING` | **SLA berhenti** |
+| 11 | `PENDING` | Lanjut pengerjaan | `TECHNICIAN` | `IN_PROGRESS` | SLA berjalan lagi |
+| 12 | `IN_PROGRESS` | Ajukan selesai | `TECHNICIAN` | `RESOLVED` | Wajib diisi catatan penyelesaian |
+| 13 | `IN_PROGRESS` | Eskalasi Level 1 | `TECHNICIAN` | `ESCALATED` | Naik ke Supervisor |
+| 14 | `PENDING` | Eskalasi | `SUPERVISOR` | `ESCALATED` | |
+| 15 | `ESCALATED` | Tangani kembali / delegasikan | `SUPERVISOR` | `IN_PROGRESS` | |
+| 16 | `ESCALATED` | Selesai | `SUPERVISOR`, `TECHNICIAN` | `RESOLVED` | |
+| 17 | `RESOLVED` | Buka ulang | `REQUESTER`, `SUPERVISOR`, `SUPER_ADMIN` | `REOPENED` | Wajib alasan |
+| 18 | `RESOLVED` | Tutup manual | `SUPERVISOR`, `SUPER_ADMIN` | `CLOSED` | |
+| 19 | `RESOLVED` | **Auto-close oleh sistem** | Sistem | `CLOSED` | 72 jam tanpa `REOPENED` [ASUMSI: 72 jam memberi pelapor waktu memberi rating/membuka ulang tanpa menghambat penutupan laporan] |
+| 20 | `CLOSED` | Buka ulang | `SUPER_ADMIN` | `REOPENED` | Khusus kasus banding; tercatat di audit log |
+| 21 | `REOPENED` | Triase ulang | `SUPERVISOR` | `OPEN` | Kembali ke antrean triase |
+| 22 | `PENDING_VERIFICATION`, `OPEN`, `ASSIGNED` | Batalkan tiket | `REQUESTER` | `CLOSED` | Sebelum pengerjaan dimulai; wajib alasan |
 
 Transisi lain yang tidak tercantum **wajib ditolak backend** dengan pesan error yang jelas.
+
+Catatan implementasi:
+
+* Matriks ini **di-seed ke tabel `status_transitions`** — total **30 baris** (beberapa aturan dipecah per role; mis. #3, #4, #16 dipecah dua dan #17 dipecah tiga). Isi lengkapnya di `docs/LOOKUP_REFERENCE.md` §3.3; backend memvalidasi transisi dari tabel tersebut, bukan dari status yang di-hardcode.
+* Baris **"Tamu (tanpa akun)"** memakai `role_code` = `GUEST`, dan baris **#19 (auto-close)** memakai `role_code` = `SYSTEM` — dua kode khusus non-FK di luar empat kode role di §3.1.
 
 #### 4.3.3 Kondisi `Escalated` (Naik ke Siapa)
 
@@ -211,9 +222,9 @@ Transisi lain yang tidak tercantum **wajib ditolak backend** dengan pesan error 
 | :--- | :--- | :--- |
 | **Level 1** | Technician → **Supervisor / Dispatcher** | Teknisi menilai butuh kewenangan/keahlian lintas divisi, atau menemui hambatan yang tidak dapat diselesaikan sendiri |
 | **Level 2** | Supervisor → **Super Admin** | SLA terlampaui berat (lebih dari 200% resolution time), butuh keputusan kebijakan/anggaran, atau konflik lintas divisi [ASUMSI: ambang 200% agar eskalasi tidak terlalu sensitif terhadap SLA ketat `Critical`] |
-| **Otomatis** | Sistem → `escalated` | Resolution time terlampaui 200% pada status `in_progress`/`pending`, sistem menaikkan `escalation_level` dan mengirim notifikasi [ASUMSI] |
+| **Otomatis** | Sistem → `ESCALATED` | Resolution time terlampaui 200% pada status `IN_PROGRESS`/`PENDING`, sistem menaikkan `escalation_level` dan mengirim notifikasi [ASUMSI] |
 
-Tiket `escalated` selalu terlihat di dasbor Supervisor dan Super Admin, dengan penanda level eskalasi.
+Tiket `ESCALATED` selalu terlihat di dasbor Supervisor dan Super Admin, dengan penanda level eskalasi.
 
 #### 4.3.4 Kondisi `Reopened` & Auto-Close
 
@@ -224,10 +235,10 @@ Tiket `escalated` selalu terlihat di dasbor Supervisor dan Super Admin, dengan p
 
 | Prioritas | Response Time | Resolution Time | Contoh Kasus |
 | :--- | :--- | :--- | :--- |
-| `low` | 8 jam kerja | 3 hari kerja | Permintaan umum, kerusakan minor non-mendesak |
-| `medium` | 4 jam kerja | 2 hari kerja | Gangguan sebagian yang mengganggu satu unit kerja |
-| `high` | 2 jam kerja | 1 hari kerja | Gangguan yang menghambat kegiatan belajar mengajar |
-| `critical` | 30 menit | 4 jam kerja | Jaringan/sistem inti sekolah mati total, ujian/kegiatan massal terhambat |
+| `LOW` | 8 jam kerja | 3 hari kerja | Permintaan umum, kerusakan minor non-mendesak |
+| `MEDIUM` | 4 jam kerja | 2 hari kerja | Gangguan sebagian yang mengganggu satu unit kerja |
+| `HIGH` | 2 jam kerja | 1 hari kerja | Gangguan yang menghambat kegiatan belajar mengajar |
+| `CRITICAL` | 30 menit | 4 jam kerja | Jaringan/sistem inti sekolah mati total, ujian/kegiatan massal terhambat |
 
 *(Seluruh nilai = [ASUMSI]: disusun agar `Critical` menuntut respons cepat namun tetap realistis untuk kapasitas satu sekolah dengan tim kecil; kebijakan dapat diubah lewat tabel `sla_policies` tanpa deploy.)*
 
@@ -242,7 +253,7 @@ Tiket `escalated` selalu terlihat di dasbor Supervisor dan Super Admin, dengan p
 ### 4.4 Chat Real-Time per Tiket
 
 * **Satu ruang chat per tiket**, diakses lewat private channel **`ticket.{id}`** (berbeda dengan sistem lama yang memakai 2 ruang `user_admin`/`agent_admin`).
-* Pesan berflag **`is_internal`** = **Internal Note**: tersembunyi sepenuhnya dari `requester` maupun tamu — baik di UI maupun di payload broadcast/channel.
+* Pesan berflag **`is_internal`** = **Internal Note**: tersembunyi sepenuhnya dari `REQUESTER` maupun tamu — baik di UI maupun di payload broadcast/channel.
 * Fitur: pengiriman pesan via GraphQL mutation, **lampiran file** (§5.3), *typing indicator* (Echo whisper, tanpa baris database), dan *read receipts*.
 * Tamu **tidak memakai chat WebSocket**; komunikasi tamu = balasan terbatas di halaman Track (§4.2.3).
 * Kriteria penerimaan: pesan tampil di layar penerima **< 1 detik tanpa reload halaman**.
@@ -285,7 +296,7 @@ Tiket `escalated` selalu terlihat di dasbor Supervisor dan Super Admin, dengan p
 
 ### 4.11 Rating Kepuasan (CSAT)
 
-* Diberikan `requester` **satu kali** saat status `Resolved` (sebelum `Closed`): rating bintang 1–5 + komentar singkat opsional.
+* Diberikan `REQUESTER` **satu kali** saat status `Resolved` (sebelum `Closed`): rating bintang 1–5 + komentar singkat opsional.
 * **Versi dasar** pada Inkremen 3; analitik CSAT lanjutan = future work.
 
 ---
@@ -360,7 +371,7 @@ Keterangan: **✓** penuh, **◐** terbatas/scope tertentu, **✗** tidak berhak
 ## 7. Kebutuhan Non-Fungsional & Kriteria Penerimaan
 
 * **Keamanan & Privasi**
-  * Internal Note dan SLA **tidak pernah** bocor ke `requester` maupun tamu (di UI, query, maupun payload broadcast).
+  * Internal Note dan SLA **tidak pernah** bocor ke `REQUESTER` maupun tamu (di UI, query, maupun payload broadcast).
   * Validasi transisi status & otorisasi di **sisi server** pada ketiga permukaan (GraphQL, WebSocket channel, REST).
   * Endpoint publik terpisah, tanpa introspeksi GraphQL di produksi [ASUMSI].
 * **Performa**

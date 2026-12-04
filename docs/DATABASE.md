@@ -1,21 +1,31 @@
 # Database Schema — Enterprise School Helpdesk & Asset Ticketing System
 
 > **Status:** Dokumen desain skema target (target schema) untuk laporan akhir PKL, metode *Incremental Development*.
-> **Rujukan kanonikal:** aturan bisnis (role, status tiket, SLA, batas lampiran, dsb.) berada di `docs/PRD.md`; penempatan kode, alur real-time, dan tiga permukaan otorisasi berada di `docs/ARCHITECTURE.md`. Dokumen ini tidak menggantikan keduanya — bila terjadi konflik, `docs/PRD.md` menang untuk aturan bisnis. Konsolidasi seluruh `[ASUMSI]` dan pertanyaan terbuka proyek berada di `docs/STATUS.md` (§4.2 dan §5).
+> **Rujukan kanonikal:** aturan bisnis (role, status tiket, SLA, batas lampiran, dsb.) berada di `docs/PRD.md`; penempatan kode, alur real-time, dan tiga permukaan otorisasi berada di `docs/ARCHITECTURE.md`. Dokumen ini tidak menggantikan keduanya — bila terjadi konflik, `docs/PRD.md` menang untuk aturan bisnis. **Isi seeder seluruh tabel lookup menjadi tanggung jawab `docs/LOOKUP_REFERENCE.md`** — dokumen itu satu-satunya sumber daftar nilai (`code`) per tabel; dokumen ini hanya mendefinisikan skemanya. Konsolidasi seluruh `[ASUMSI]` dan pertanyaan terbuka proyek berada di `docs/STATUS.md` (§4.2 dan §5).
 >
 > **Konvensi basis data**
 >
 > * Engine: **MySQL** (InnoDB), collation `utf8mb4_unicode_ci`.
 > * Semua primary key (kecuali `notifications.id` yang UUID) adalah `BIGINT UNSIGNED AUTO_INCREMENT`.
 > * Semua tabel memiliki `created_at` dan `updated_at` (`DATETIME`, nullable) kecuali `audit_logs` yang hanya memiliki `created_at` [ASUMSI — tabel audit bersifat append-only, `updated_at` tidak bermakna].
-> * Skema ini adalah **desain target** yang menggantikan sistem ticketing lama (3 role, 5 status). Rincian perubahan dan strategi datanya ada di **Bagian 6 — Migrasi dari Skema Sistem Lama**.
+> * Skema ini adalah **desain target** yang menggantikan sistem ticketing lama (3 role, 5 status): **30 tabel (15 inti + 15 lookup)**. Rincian perubahan dan strategi datanya ada di **Bagian 6 — Migrasi dari Skema Sistem Lama**.
 > * Setiap keputusan yang belum ditetapkan pengguna ditandai **[ASUMSI]** beserta alasannya.
+>
+> **Konvensi tabel lookup** (rincian kanonikal di `docs/LOOKUP_REFERENCE.md`):
+>
+> * Semua pilihan domain disimpan sebagai tabel lookup dengan foreign key ke `.code`; tidak ada kolom SQL `ENUM`. Tipe boolean/numerik seperti `day_of_week`, `csat_rating`, dan `is_internal` tetap primitif karena bukan daftar pilihan berlabel.
+> * Kolom `code` bersifat **UNIQUE** dan memakai **UPPER_SNAKE_CASE** (`PENDING_VERIFICATION`, `MEDIUM`, `SUPERVISOR`) serta stabil setelah dipakai.
+> * **Foreign key lookup menunjuk ke kolom `.code`** (MySQL mengizinkan FK ke kolom UNIQUE); kolom FK memakai suffix `_code` dan tipe `VARCHAR(30)`.
+> * Semua pilihan domain memiliki FK ke `.code`, termasuk kode aksi, alasan penolakan, notifikasi, dan tipe file. `audit_logs.action_name` tetap menyimpan label saat peristiwa.
+> * Nilai yang tidak lagi dipakai **tidak dihapus** — cukup `is_active = false`; seeder **idempotent** (natural key `code`) sehingga `migrate --seed` aman dijalankan ulang.
 
 ---
 
 ## 1. ERD
 
-Diagram berikut mencakup seluruh 15 tabel beserta cardinality-nya. Relasi polimorfik (`notifiable` pada `notifications`, `auditable` pada `audit_logs`) hanya ditandai sebagai keterangan — tidak ada foreign key fisik di level database.
+Diagram pertama mencakup **15 tabel inti**, diagram kedua **15 tabel lookup** — total **30 tabel**. Relasi polimorfik (`notifiable` pada `notifications`, `auditable` pada `audit_logs`) hanya ditandai sebagai keterangan; seluruh pilihan domain mengarah ke tabel lookup melalui foreign key.
+
+### 1.1 ERD Inti (15 tabel)
 
 ```mermaid
 erDiagram
@@ -25,7 +35,10 @@ erDiagram
     categories ||--o{ tickets : "category_id (wajib)"
     rooms |o--o{ tickets : "room_id (opsional)"
     assets |o--o{ tickets : "asset_id (opsional)"
-    sla_policies ||..o{ tickets : "priority (tanpa FK, dicocokkan aplikasi)"
+    sla_policies ||..o{ tickets : "priority_code (dicocokkan lewat priorities)"
+    users }o--|| roles : "role_code"
+    tickets }o--|| ticket_statuses : "status_code"
+    tickets }o--|| priorities : "priority_code"
     tickets ||--o{ ticket_schedules : "ticket_id"
     users ||--o{ ticket_schedules : "technician_id (wajib)"
     rooms ||--o{ kbm_slots : "room_id"
@@ -47,7 +60,32 @@ erDiagram
     categories |o--o{ categories : "parent_id (hierarki opsional)"
 ```
 
-**Legenda cardinality:** `||` = tepat satu, `|o` = nol atau satu (FK nullable), `o{` = nol atau banyak, `|{` = satu atau banyak.
+### 1.2 ERD Lookup (12 tabel)
+
+```mermaid
+erDiagram
+    roles ||--o{ users : "role_code"
+    roles ||--o{ status_transitions : "role_code (tanpa FK, plus GUEST/SYSTEM)"
+    ticket_statuses ||--o{ tickets : "status_code"
+    ticket_statuses ||--o{ status_transitions : "from_status_code"
+    ticket_statuses ||--o{ status_transitions : "to_status_code"
+    priorities ||--o{ tickets : "priority_code"
+    priorities ||--o{ sla_policies : "priority_code"
+    ticket_sources ||--o{ tickets : source_code
+    escalation_levels ||--o{ tickets : escalation_level_code
+    ticket_schedule_statuses ||--o{ ticket_schedules : status_code
+    asset_conditions ||--o{ assets : "condition_code"
+    asset_conditions ||--o{ asset_logs : "condition_before_code / condition_after_code"
+    asset_statuses ||--o{ assets : "status_code"
+    divisions ||--o{ users : "division_code"
+    notification_types |o--o{ notifications : type_code
+    audit_actions ||--o{ audit_logs : action_code
+    asset_log_actions ||--o{ asset_logs : action_code
+    rejection_reasons |o--o{ tickets : rejected_reason_code
+    file_types ||--o{ attachments : file_type_code
+```
+
+**Legenda cardinality:** `||` = tepat satu, `|o` = nol atau satu (FK nullable), `o{` = nol atau banyak, `|{` = satu atau banyak, `..` = relasi logis tanpa FK fisik (polimorfik/snapshot).
 
 ---
 
@@ -61,13 +99,13 @@ erDiagram
 | `name` | `VARCHAR(100)` | Nama lengkap. |
 | `email` | `VARCHAR(255)` | Unique; dipakai login dan pencocokan `otp_tokens`. |
 | `password` | `VARCHAR(255)` | Hash bcrypt; wajib untuk akun internal. |
-| `role` | `ENUM('super_admin','supervisor','technician','requester')` | 4 role internal; default `requester`. |
-| `division` | `VARCHAR(50)` NULL | Divisi/unit kerja; nilai yang diharapkan `IT Support` / `Sarpras` [ASUMSI — kontrak menyebut "division/tech division", diasumsikan satu kolom; lihat §7]. |
+| `role_code` | `VARCHAR(30)` FK → `roles.code` | 4 role internal (`SUPER_ADMIN`, `SUPERVISOR`, `TECHNICIAN`, `REQUESTER`); default `REQUESTER`. Otorisasi tetap di Policy kode (§2.16.2). |
+| `division_code` | `VARCHAR(30)` NULL FK → `divisions.code` | Divisi/unit kerja (nilai yang diharapkan `IT_SUPPORT` / `SARPAS`) [ASUMSI — kontrak menyebut "division/tech division", diasumsikan satu kolom; lihat §7 Q5]. |
 | `avatar_url` | `VARCHAR(255)` NULL | URL foto profil. |
 | `created_at`, `updated_at` | `DATETIME` NULL | Timestamps bawaan Laravel. |
 | `deleted_at` | `DATETIME` NULL | Soft delete agar riwayat tiket/audit tetap utuh [ASUMSI — audit trail tidak boleh putus]. |
 
-**Indexes:** `UNIQUE(email)`.
+**Indexes:** `UNIQUE(email)`; `INDEX(role_code)`; `INDEX(division_code)`.
 
 **Catatan:** Tamu publik **tidak** memiliki baris di tabel ini (tanpa akun). Kolom `remember_token` dan kolom bawaan Laravel/Fortify lainnya mengikuti migrasi bawaan framework dan tidak didokumentasikan di sini.
 
@@ -110,12 +148,12 @@ erDiagram
 | `name` | `VARCHAR(150)` | Nama aset. |
 | `category_id` | `BIGINT UNSIGNED` FK → `categories.id` | Wajib; kategori aset. |
 | `room_id` | `BIGINT UNSIGNED` FK → `rooms.id` | Wajib; lokasi aset saat ini. |
-| `condition` | `ENUM('baik','rusak_ringan','rusak_berat','pensiun')` | Kondisi fisik [ASUMSI — nilai enum diturunkan dari kebutuhan pelaporan kerusakan]. |
-| `status` | `ENUM('tersedia','dipakai','dalam_perbaikan')` | Status operasional [ASUMSI — dipisah dari `condition` agar kondisi fisik dan ketersediaan tidak saling membatasi]. |
+| `condition_code` | `VARCHAR(30)` FK → `asset_conditions.code` | Kondisi fisik (`BAIK`, `RUSAK_RINGAN`, `RUSAK_BERAT`, `PENSIUN`) [ASUMSI — nilai lookup diturunkan dari kebutuhan pelaporan kerusakan]. |
+| `status_code` | `VARCHAR(30)` FK → `asset_statuses.code` | Status operasional (`TERSEDIA`, `DIPAKAI`, `DALAM_PERBAIKAN`) [ASUMSI — dipisah dari kondisi agar kondisi fisik dan ketersediaan tidak saling membatasi]. |
 | `acquired_at` | `DATE` NULL | Tanggal perolehan. |
 | `created_at`, `updated_at` | `DATETIME` NULL | Timestamps. |
 
-**Indexes:** `UNIQUE(asset_code)`; `INDEX(category_id)`; `INDEX(room_id)`.
+**Indexes:** `UNIQUE(asset_code)`; `INDEX(category_id)`; `INDEX(room_id)`; `INDEX(condition_code)`; `INDEX(status_code)`.
 
 **Catatan:** Aset dapat menjadi subjek tiket (`tickets.asset_id`) dan perubahan kondisinya dicatat di `asset_logs`.
 
@@ -127,13 +165,13 @@ erDiagram
 | `asset_id` | `BIGINT UNSIGNED` FK → `assets.id` | Wajib; aset yang dicatat. |
 | `ticket_id` | `BIGINT UNSIGNED` FK → `tickets.id` NULL | Tiket pemicu catatan; NULL bila catatan berasal dari inventarisasi mandiri. |
 | `actor_id` | `BIGINT UNSIGNED` FK → `users.id` | Wajib; pelaku tindakan. |
-| `action` | `VARCHAR(50)` | Aksi (mis. `dilaporkan_rusak`, `diperbaiki`, `dialihruangankan`). |
+| `action_code` | `VARCHAR(30)` FK → `asset_log_actions.code` | Kode aksi lookup (mis. `DILAPORKAN_RUSAK`, `DIPERBAIKI`, `DIALIH_RUANGKAN`). |
 | `notes` | `TEXT` NULL | Keterangan tambahan. |
-| `condition_before` | `ENUM('baik','rusak_ringan','rusak_berat','pensiun')` NULL | Kondisi sebelum [ASUMSI — nullable karena tidak selalu ada pengamatan kondisi awal]. |
-| `condition_after` | `ENUM('baik','rusak_ringan','rusak_berat','pensiun')` NULL | Kondisi sesudah [ASUMSI — sama]. |
+| `condition_before_code` | `VARCHAR(30)` NULL FK → `asset_conditions.code` | Kondisi sebelum [ASUMSI — nullable karena tidak selalu ada pengamatan kondisi awal]. |
+| `condition_after_code` | `VARCHAR(30)` NULL FK → `asset_conditions.code` | Kondisi sesudah [ASUMSI — sama]. |
 | `created_at`, `updated_at` | `DATETIME` NULL | Timestamps. |
 
-**Indexes:** `INDEX(asset_id)`; `INDEX(ticket_id)`; `INDEX(actor_id)`.
+**Indexes:** `INDEX(asset_id)`; `INDEX(ticket_id)`; `INDEX(actor_id)`; `INDEX(condition_before_code)`; `INDEX(condition_after_code)`.
 
 **Catatan:** Tabel ini bersifat append-only secara logis; baris lama tidak boleh diubah setelah ditulis.
 
@@ -142,25 +180,25 @@ erDiagram
 | Kolom | Tipe | Keterangan |
 | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` PK | Auto-increment. |
-| `priority` | `ENUM('low','medium','high','critical')` | Unique; satu kebijakan aktif per prioritas. |
+| `priority_code` | `VARCHAR(30)` FK → `priorities.code` | Unique; satu kebijakan aktif per prioritas (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`). Angka SLA tidak disimpan di `priorities` (§2.16.5). |
 | `response_minutes` | `INT UNSIGNED` | Target respons pertama (menit). |
 | `resolution_minutes` | `INT UNSIGNED` | Target penyelesaian (menit). |
 | `is_active` | `BOOLEAN` | Default `true`. |
 | `effective_from` | `DATETIME` NULL | Mulai berlaku; NULL berarti berlaku sejak awal. |
 | `created_at`, `updated_at` | `DATETIME` NULL | Timestamps. |
 
-**Indexes:** `UNIQUE(priority)`.
+**Indexes:** `UNIQUE(priority_code)`.
 
 **Catatan — nilai SLA [ASUMSI]:** satuan disimpan sebagai menit, dengan konversi `1 hari kerja = 8 jam = 480 menit kerja` agar konsisten dengan target tertulis:
 
-| Prioritas | Response (target) | `response_minutes` | Resolution (target) | `resolution_minutes` |
+| Prioritas (`priority_code`) | Response (target) | `response_minutes` | Resolution (target) | `resolution_minutes` |
 | :--- | :--- | ---: | :--- | ---: |
-| `low` | 8 jam kerja | 480 | 3 hari kerja | 1440 |
-| `medium` | 4 jam kerja | 240 | 2 hari kerja | 960 |
-| `high` | 2 jam kerja | 120 | 1 hari kerja | 480 |
-| `critical` | 30 menit | 30 | 4 jam | 240 |
+| `LOW` | 8 jam kerja | 480 | 3 hari kerja | 1440 |
+| `MEDIUM` | 4 jam kerja | 240 | 2 hari kerja | 960 |
+| `HIGH` | 2 jam kerja | 120 | 1 hari kerja | 480 |
+| `CRITICAL` | 30 menit | 30 | 4 jam | 240 |
 
-SLA **dijeda** saat tiket berada pada status `pending` dan `pending_verification` (penanda jeda tersimpan di `tickets.sla_paused_at`) [ASUMSI — diambil dari kontrak SLA].
+SLA **dijeda** saat tiket berada pada status `PENDING` dan `PENDING_VERIFICATION` (penanda jeda tersimpan di `tickets.sla_paused_at`, aturan pause dibaca dari kolom `pause_sla` pada `ticket_statuses` §2.16.3) [ASUMSI — diambil dari kontrak SLA].
 
 ### 2.7 `tickets`
 
@@ -168,7 +206,7 @@ SLA **dijeda** saat tiket berada pada status `pending` dan `pending_verification
 | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` PK | Auto-increment. |
 | `ticket_number` | `VARCHAR(20)` | Unique; format `TK-YYYYMM-NNN` (nomor sekuensial per bulan) [ASUMSI — format diturunkan dari kontrak]. |
-| `source` | `ENUM('internal','guest')` | Asal pembuatan: akun internal atau form tamu [ASUMSI — enum ditetapkan agar kebijakan verifikasi/CSAT dapat dibedakan]. |
+| `source_code` | `VARCHAR(30)` FK → `ticket_sources.code` | Asal pembuatan: `INTERNAL` atau `GUEST`. |
 | `user_id` | `BIGINT UNSIGNED` FK → `users.id` NULL | Pelapor internal; NULL bila `source = 'guest'`. |
 | `guest_name` | `VARCHAR(100)` NULL | Nama tamu (hanya tiket tamu). |
 | `guest_contact` | `VARCHAR(100)` NULL | Email/telepon tamu untuk penelusuran. |
@@ -182,29 +220,31 @@ SLA **dijeda** saat tiket berada pada status `pending` dan `pending_verification
 | `triaged_by` | `BIGINT UNSIGNED` FK → `users.id` NULL | Supervisor yang melakukan triase/verifikasi. |
 | `title` | `VARCHAR(200)` | Judul singkat. |
 | `description` | `TEXT` | Uraian masalah. |
-| `priority` | `ENUM('low','medium','high','critical')` | Default `medium`. |
-| `status` | `ENUM('pending_verification','open','assigned','scheduled','in_progress','pending','escalated','resolved','closed','reopened','rejected_spam')` | 11 status; default `pending_verification` (tiket baru, internal maupun tamu, mengikuti matriks di `docs/PRD.md`); transisi divalidasi aplikasi (§3). |
-| `escalation_level` | `TINYINT UNSIGNED` | Default `0`; `0` = tidak dieskalasi, `1` = ke supervisor, `2` = ke super_admin [ASUMSI — model eskalasi dua level]. |
+| `priority_code` | `VARCHAR(30)` FK → `priorities.code` | Default `MEDIUM` (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`). |
+| `status_code` | `VARCHAR(30)` FK → `ticket_statuses.code` | 11 status (`PENDING_VERIFICATION`, `OPEN`, `ASSIGNED`, `SCHEDULED`, `IN_PROGRESS`, `PENDING`, `ESCALATED`, `RESOLVED`, `REOPENED`, `CLOSED`, `REJECTED_SPAM`); default `PENDING_VERIFICATION` (tiket baru, internal maupun tamu, mengikuti matriks di `docs/PRD.md`). Validasi transisi **membaca tabel `status_transitions`** (§2.16.4) di domain service — bukan enum, bukan hardcode. |
+| `escalation_level_code` | `VARCHAR(30)` FK → `escalation_levels.code` | Default `NONE`; nilai eskalasi `L1` atau `L2`. |
 | `sla_response_due_at` | `DATETIME` NULL | Tenggat respons terhitung dari pembuatan/verifikasi. |
 | `sla_resolution_due_at` | `DATETIME` NULL | Tenggat penyelesaian. |
 | `sla_paused_at` | `DATETIME` NULL | Waktu mulai jeda SLA; NULL berarti SLA berjalan [ASUMSI — penanda pause dipilih agar sisa SLA dapat dihitung ulang tanpa kolom durasi terpisah]. |
 | `opened_at` | `DATETIME` NULL | Waktu tiket resmi dibuka. |
 | `first_response_at` | `DATETIME` NULL | Waktu respons pertama (dipakai hitung SLA response). |
-| `resolved_at` | `DATETIME` NULL | Waktu status `resolved`. |
-| `closed_at` | `DATETIME` NULL | Waktu status `closed` (manual atau auto-close). |
-| `csat_rating` | `TINYINT UNSIGNED` NULL | 1–5; diisi requester saat status `resolved` [ASUMSI — CSAT disimpan kolom, bukan tabel terpisah]. |
+| `resolved_at` | `DATETIME` NULL | Waktu status `RESOLVED`. |
+| `closed_at` | `DATETIME` NULL | Waktu status `CLOSED` (manual atau auto-close). |
+| `csat_rating` | `TINYINT UNSIGNED` NULL | 1–5; diisi requester saat status `RESOLVED` [ASUMSI — CSAT disimpan kolom, bukan tabel terpisah]. |
 | `csat_comment` | `VARCHAR(500)` NULL | Komentar CSAT. |
 | `csat_rated_at` | `DATETIME` NULL | Waktu pengisian CSAT. |
-| `rejected_reason` | `VARCHAR(255)` NULL | Alasan penolakan (`rejected_spam`) atau verifikasi gagal. |
+| `rejected_reason_code` | `VARCHAR(30)` NULL FK → `rejection_reasons.code` | Alasan penolakan untuk moderasi `REJECTED_SPAM`. |
+| `rejected_reason_note` | `VARCHAR(255)` NULL | Catatan manual alasan penolakan/verifikasi gagal; terutama diisi bila `rejected_reason_code = LAINNYA`. |
+| `cancel_reason` | `VARCHAR(255)` NULL | Alasan pembatalan oleh requester (`docs/PRD.md` §4.3.2 butir #22 dan #28–#30); teks bebas, bukan lookup [ASUMSI — pembatalan oleh pelapor berbeda konteks dengan penolakan moderasi sehingga tidak memakai `rejection_reasons`]. |
 | `created_at`, `updated_at` | `DATETIME` NULL | Timestamps. |
 
-**Indexes:** `UNIQUE(ticket_number)`; `INDEX(status, priority, created_at)`; `INDEX(category_id)`; `INDEX(room_id)`; `INDEX(asset_id)`; `INDEX(assigned_to)`; `INDEX(triaged_by)`; `INDEX(user_id)`.
+**Indexes:** `UNIQUE(ticket_number)`; `INDEX(status_code, priority_code, created_at)`; `INDEX(category_id)`; `INDEX(room_id)`; `INDEX(asset_id)`; `INDEX(assigned_to)`; `INDEX(triaged_by)`; `INDEX(user_id)`.
 
 **Catatan:**
 
 * Kolom `guest_*` dan `tracking_*` hanya terisi untuk `source = 'guest'`; kolom `user_id` hanya terisi untuk `source = 'internal'` (satu pelapor, tidak pernah keduanya).
 * `ticket_number` dihitung per bulan (`TK-YYYYMM-NNN`); keunikan nomor dipertahankan oleh unique index, penomoran konkurensi ditangani aplikasi (insert dengan retry) [ASUMSI].
-* Matriks transisi status **tidak** direpresentasikan sebagai tabel — lihat §3.
+* Matriks transisi status kini **terwakili oleh tabel lookup `status_transitions`** (§2.16.4) — backend membaca tabel itu untuk memvalidasi transisi, bukan enum hardcoded. Rujukan aturan bisnisnya tetap matriks di `docs/PRD.md` §4.3.2 — lihat §3.
 
 ### 2.8 `ticket_schedules`
 
@@ -216,7 +256,7 @@ SLA **dijeda** saat tiket berada pada status `pending` dan `pending_verification
 | `start_at` | `DATETIME` | Mulai eksekusi. |
 | `end_at` | `DATETIME` | Selesai eksekusi. |
 | `note` | `TEXT` NULL | Catatan penjadwalan. |
-| `status` | `ENUM('terjadwal','batal','selesai')` | Status jadwal [ASUMSI — enum tiga nilai sesuai alur penjadwalan teknisi]. |
+| `status_code` | `VARCHAR(30)` FK → `ticket_schedule_statuses.code` | Status jadwal: `SCHEDULED`, `CANCELLED`, atau `COMPLETED`. |
 | `created_at`, `updated_at` | `DATETIME` NULL | Timestamps. |
 
 **Indexes:** `INDEX(ticket_id)`; `INDEX(technician_id, start_at)`.
@@ -269,6 +309,7 @@ SLA **dijeda** saat tiket berada pada status `pending` dan `pending_verification
 | `path` | `VARCHAR(255)` | Path relatif pada disk. |
 | `disk` | `VARCHAR(30)` | Disk storage; default `local` (private) diakses lewat signed URL [ASUMSI — lampiran berisi data sekolah sehingga defaultnya private]. |
 | `mime_type` | `VARCHAR(100)` | MIME type terverifikasi dari hasil inspeksi isi file, bukan hanya nama berkas. |
+| `file_type_code` | `VARCHAR(30)` FK → `file_types.code` | Jenis file hasil validasi; lookup menyimpan ekstensi, MIME type, dan batas ukuran. |
 | `size_bytes` | `BIGINT UNSIGNED` | Ukuran file dalam byte. |
 | `created_at`, `updated_at` | `DATETIME` NULL | Timestamps. |
 
@@ -283,14 +324,15 @@ Tabel bawaan Laravel (`database` + `broadcast`), channel broadcast `App.Models.U
 | Kolom | Tipe | Keterangan |
 | :--- | :--- | :--- |
 | `id` | `CHAR(36)` PK | UUID (bukan auto-increment), mengikuti migrasi bawaan Laravel. |
-| `type` | `VARCHAR(255)` | Kelas notifikasi (mis. `App\Notifications\TicketAssigned`). |
+| `type` | `VARCHAR(255)` | Kelas notifikasi (mis. `App\Notifications\TicketAssigned`) — bawaan framework, tetap dipertahankan. |
+| `type_code` | `VARCHAR(30)` NULL FK → `notification_types.code` | Kode notifikasi lookup untuk filter/label. Pemetaan kelas ↔ kode ada di konfigurasi kode. |
 | `notifiable_type` | `VARCHAR(255)` | Tipe notifiable (`App\Models\User`). |
 | `notifiable_id` | `BIGINT UNSIGNED` | ID notifiable. |
 | `data` | `TEXT` (JSON) | Payload notifikasi. |
 | `read_at` | `DATETIME` NULL | Waktu dibaca. |
 | `created_at`, `updated_at` | `DATETIME` NULL | Timestamps. |
 
-**Indexes:** `INDEX(notifiable_type, notifiable_id)` (bawaan Laravel).
+**Indexes:** `INDEX(notifiable_type, notifiable_id)` (bawaan Laravel); `INDEX(type_code)`.
 
 **Catatan:** Relasi `notifiable` bersifat polimorfik sehingga tidak ada FK fisik — integritasnya dijaga aplikasi. Channel `broadcast` tidak menyimpan data tambahan di tabel ini; data realtime sepenuhnya mengandalkan Reverb. Tabel `push_subscriptions` dibuat terpisah (§2.15) untuk subscription Web Push [ASUMSI — Increment 5].
 
@@ -317,7 +359,8 @@ Tabel bawaan Laravel (`database` + `broadcast`), channel broadcast `App.Models.U
 | :--- | :--- | :--- |
 | `id` | `BIGINT UNSIGNED` PK | Auto-increment. |
 | `actor_id` | `BIGINT UNSIGNED` FK → `users.id` NULL | Pelaku; NULL bila aksi dijalankan sistem (cron, auto-close). |
-| `action` | `VARCHAR(100)` | Aksi dinamis bertitik (mis. `ticket.assigned`, `ticket.status_changed`, `asset.condition_updated`). |
+| `action_code` | `VARCHAR(30)` FK → `audit_actions.code` | Kode aksi lookup (mis. `TICKET_ASSIGNED`, `TICKET_STATUS_CHANGED`). |
+| `action_name` | `VARCHAR(100)` NULL | Snapshot nama aksi saat peristiwa agar label riwayat tetap terbaca jika nama lookup berubah. |
 | `auditable_type` | `VARCHAR(255)` | Tipe objek (mis. `App\Models\Ticket`). |
 | `auditable_id` | `BIGINT UNSIGNED` | ID objek. |
 | `changes` | `JSON` NULL | Diff before/after per kolom (bukan seluruh baris). |
@@ -325,7 +368,7 @@ Tabel bawaan Laravel (`database` + `broadcast`), channel broadcast `App.Models.U
 | `user_agent` | `VARCHAR(255)` NULL | User agent pelaku. |
 | `created_at` | `DATETIME` | Waktu kejadian. **Tidak ada `updated_at`** [ASUMSI — tabel append-only]. |
 
-**Indexes:** `INDEX(auditable_type, auditable_id)`; `INDEX(created_at)`; `INDEX(actor_id)`.
+**Indexes:** `INDEX(auditable_type, auditable_id)`; `INDEX(created_at)`; `INDEX(actor_id)`; `INDEX(action_code)`.
 
 **Catatan:** Penulisan audit log dibahas detail di §5. Relasi `auditable` bersifat polimorfik — tidak ada FK fisik.
 
@@ -343,15 +386,152 @@ Tabel bawaan Laravel (`database` + `broadcast`), channel broadcast `App.Models.U
 
 **Catatan:** Tabel ini dipakai mulai **Increment 5** (notifikasi push) [ASUMSI — belum ada pada increment sebelumnya, sehingga boleh dibuat belakangan]. Subscription yang sudah kadaluarsa dihapus saat push gagal dengan kode `404`/`410`.
 
+### 2.16 Tabel Lookup (15)
+
+Seluruh nilai dinamis yang semula menjadi MySQL `ENUM` dimodelkan sebagai tabel lookup (lihat konvensi pada header dokumen). **Kanoni isi seeder per tabel ada di `docs/LOOKUP_REFERENCE.md` §3 — dokumen itu satu-satunya sumber daftar nilai**, bagian ini hanya mendefinisikan skemanya. Total skema target: **30 tabel (15 inti + 15 lookup)**. Pada versi awal seluruh lookup bersifat **read-only di UI** (diisi seeder, halaman kelola = pengembangan lanjutan) [ASUMSI — LOOKUP_REFERENCE §7].
+
+#### 2.16.1 Skema standar lookup
+
+Lima belas tabel memakai kolom standar berikut kecuali disebut lain di sub-bagian berikutnya:
+
+| Kolom | Tipe | Keterangan |
+| :--- | :--- | :--- |
+| `id` | `BIGINT UNSIGNED` PK | Auto-increment. |
+| `code` | `VARCHAR(30)` | **Unique**, UPPER_SNAKE_CASE, stabil setelah dipakai — kunci natural seeder dan rujukan aplikasi (bukan `id`). |
+| `name` | `VARCHAR(60)` | Label tampilan. |
+| `description` | `VARCHAR(255)` NULL | Keterangan tambahan. |
+| `sort_order` | `SMALLINT` | Urutan tampilan. |
+| `is_active` | `BOOLEAN` | Default `true`; nilai yang tidak lagi dipakai disembunyikan dengan `false`, **tidak dihapus**. |
+| `created_at`, `updated_at` | `DATETIME` NULL | Timestamps. |
+
+**Index standar:** `UNIQUE(code)` (sekaligus menopang seluruh FK ke `.code`). Setiap tabel di bawah bersifat kecil (≤ puluhan baris) sehingga aman di-cache — lihat §4.5.
+
+#### 2.16.2 `roles`
+
+* **Kolom khusus:** tidak ada (skema standar §2.16.1).
+* **Index:** `UNIQUE(code)`.
+* **Catatan:** otorisasi tetap di Policy kode (Laravel Policy + directive `@can`/`@guard`) — tabel ini hanya lookup data/tampilan/filter; matriks hak akses tetap di `docs/PRD.md` §6.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.1.
+
+#### 2.16.3 `ticket_statuses`
+
+* **Kolom khusus:**
+
+  | Kolom | Tipe | Keterangan |
+  | :--- | :--- | :--- |
+  | `badge_tone` | `VARCHAR(10)` | Penunjuk gaya badge (mis. `blue`, `red`, `green`) — warna hex tetap milik `docs/UI_SPECIFICATION.md` §4.1. |
+  | `badge_style` | `VARCHAR(10)` | Gaya badge (`tint`, `outline`, `solid`). |
+  | `is_terminal` | `BOOLEAN` | `true` = status tanpa transisi keluar pada alur normal. |
+  | `pause_sla` | `BOOLEAN` | `true` = SLA dijeda pada status ini — kolom inilah yang membaca aturan pause. |
+
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.2 (11 status).
+
+#### 2.16.4 `status_transitions`
+
+* **Kolom khusus:**
+
+  | Kolom | Tipe | Keterangan |
+  | :--- | :--- | :--- |
+  | `from_status_code` | `VARCHAR(30)` NULL FK → `ticket_statuses.code` | Status asal; `NULL` = baris pembuatan tiket. |
+  | `to_status_code` | `VARCHAR(30)` FK → `ticket_statuses.code` | Status tujuan. |
+  | `role_code` | `VARCHAR(30)` | Kode `roles` **ditambah dua kode khusus tanpa FK**: `GUEST` (tamu tanpa akun) dan `SYSTEM` (auto-close/escalasi otomatis). |
+  | `requires_reason` | `BOOLEAN` | Default `false`; `true` = transisi wajib menyertakan alasan. |
+  | `requires_assignee` | `BOOLEAN` | Default `false`; `true` = transisi wajib menetapkan teknisi. |
+  | `sort_order` | `SMALLINT` | Urutan baca/deret. |
+
+* **Index:** `UNIQUE(from_status_code, to_status_code, role_code)`; index pada `from_status_code` dan `to_status_code` (FK).
+* **Catatan idempotensi:** unique index MySQL menganggap banyak `NULL` saling berbeda, sehingga baris pembuatan (`from_status_code IS NULL`) **tidak tercakup** keunikan — seeder menjaga idempotensinya lewat pencarian null-safe (`WHERE from_status_code <=> ?`), bukan lewat constraint.
+* **Catatan validasi:** backend **wajib** memvalidasi transisi dari tabel ini di domain service (bukan hardcode, bukan tombol UI) — transisi tanpa baris yang cocok → error GraphQL (`docs/API_SPEC.md`); aturan tambahan yang tidak muat di kolom tetap di Policy/domain service (`docs/PRD.md`).
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.3 (30 baris, salinan matriks `docs/PRD.md` §4.3.2).
+
+#### 2.16.5 `priorities`
+
+* **Kolom khusus:** `badge_tone` `VARCHAR(10)` (penunjuk gaya badge).
+* **Catatan:** angka SLA **tidak** ada di tabel ini — tetap di `sla_policies` (§2.6) agar kebijakan SLA bisa berubah tanpa menyentuh dictionary.
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.4 (4 prioritas).
+
+#### 2.16.6 `asset_conditions`
+
+* **Kolom khusus:** `severity` `TINYINT UNSIGNED` (urutan keparahan, mis. `0` = baik … `3` = pensiun).
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.5 (4 nilai).
+
+#### 2.16.7 `asset_statuses`
+
+* **Kolom khusus:** tidak ada (skema standar §2.16.1).
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.6 (3 nilai).
+
+#### 2.16.8 `divisions`
+
+* **Kolom khusus:** tidak ada (skema standar §2.16.1).
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.7 (2 divisi).
+
+#### 2.16.9 `notification_types`
+
+* **Kolom khusus:** tidak ada — kolom `description` bawaan dipakai untuk **pemicu → penerima** (mis. "Tiket baru → Supervisor & Super Admin").
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.8 (9 tipe).
+
+#### 2.16.10 `audit_actions`
+
+* **Kolom khusus:** tidak ada (skema standar §2.16.1).
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.9 (14 aksi, seed awal yang dapat bertambah).
+
+#### 2.16.11 `asset_log_actions`
+
+* **Kolom khusus:** tidak ada (skema standar §2.16.1).
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.10 (3 aksi).
+
+#### 2.16.12 `rejection_reasons`
+
+* **Kolom khusus:** tidak ada (skema standar §2.16.1).
+* **Index:** `UNIQUE(code)`.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.11 (3 alasan).
+
+#### 2.16.13 `file_types`
+
+* **Kolom khusus:**
+
+  | Kolom | Tipe | Keterangan |
+  | :--- | :--- | :--- |
+  | `extensions` | `VARCHAR(100)` | Daftar ekstensi yang diizinkan, dipisah koma (mis. `.jpg,.jpeg`). |
+  | `mime_type` | `VARCHAR(100)` | MIME type utama untuk verifikasi isi file. |
+  | `max_bytes` | `INT UNSIGNED` | Batas ukuran maksimum per file (byte) untuk tipe ini. |
+
+* **Index:** `UNIQUE(code)`.
+* **Catatan:** batas per pesan (5), per submit tamu (3), dan per tiket (50 MB) tetap parameter `docs/PRD.md` §5.3 — bukan atribut per tipe.
+* **Isi seeder:** `docs/LOOKUP_REFERENCE.md` §3.12 (6 tipe).
+
 ---
 
+#### 2.16.14 `ticket_sources`
+
+* Skema standar §2.16.1; `tickets.source_code` memiliki FK ke `ticket_sources.code`.
+* Isi seeder: `docs/LOOKUP_REFERENCE.md` §3.13 (2 kode).
+
+#### 2.16.15 `ticket_schedule_statuses`
+
+* Skema standar §2.16.1; `ticket_schedules.status_code` memiliki FK ke `ticket_schedule_statuses.code`.
+* Isi seeder: `docs/LOOKUP_REFERENCE.md` §3.14 (3 kode).
+
+#### 2.16.16 `escalation_levels`
+
+* Skema standar §2.16.1; `tickets.escalation_level_code` memiliki FK ke `escalation_levels.code`.
+* Isi seeder: `docs/LOOKUP_REFERENCE.md` §3.15 (3 kode).
 ## 3. Relasi & Integritas
 
 **Prinsip utama**
 
-* Transisi status tiket **tidak disimpan sebagai tabel** di basis data. Skema hanya menyimpan status terkini pada `tickets.status`; validasi transisi legal dilakukan di aplikasi dan dirujuk ke **matriks transisi di `docs/PRD.md`**. Sifat diverifikasi (dilarang diam-diam di `super_admin`) juga urusan aplikasi, bukan constraint DB.
-* Demikian pula, aturan SLA (penjadwalan tenggat, jeda `pending`/`pending_verification`, eskalasi Level 1 → supervisor dan Level 2 → super_admin, auto-close `resolved` → `closed` setelah 72 jam) dihitung aplikasi; basis data hanya menyimpan tenggat dan penanda (`sla_*_due_at`, `sla_paused_at`, `escalation_level`) [ASUMSI].
+* Transisi status tiket kini **terwakili oleh tabel lookup `status_transitions`** (§2.16.4). Basis data hanya menyimpan status terkini pada `tickets.status_code` (FK → `ticket_statuses.code`); validasi transisi legal dilakukan **domain service** dengan membaca `status_transitions` (bukan enum, bukan hardcode) dan dirujuk ke **matriks transisi di `docs/PRD.md` §4.3.2**. Sifat diverifikasi (dilarang diam-diam di `SUPER_ADMIN`) juga urusan aplikasi, bukan constraint DB.
+* Demikian pula, aturan SLA (penjadwalan tenggat, jeda `PENDING`/`PENDING_VERIFICATION` — dibaca dari kolom `pause_sla` `ticket_statuses`, eskalasi Level 1 → supervisor dan Level 2 → super_admin, auto-close `RESOLVED` → `CLOSED` setelah 72 jam) dihitung aplikasi; basis data hanya menyimpan tenggat dan penanda (`sla_*_due_at`, `sla_paused_at`, `escalation_level_code`) [ASUMSI].
 * Relasi polimorfik (`notifications.notifiable`, `audit_logs.auditable`) tidak memiliki FK fisik; keutuhannya dijaga aplikasi.
+* **Semua pilihan domain memiliki FK ke tabel lookup.** Riwayat audit juga menyimpan `action_name` sebagai label saat peristiwa; lookup yang pernah dipakai dinonaktifkan, bukan dihapus.
 
 **Aturan `onDelete` yang dipilih**
 
@@ -359,26 +539,38 @@ Tabel bawaan Laravel (`database` + `broadcast`), channel broadcast `App.Models.U
 | :--- | :--- | :--- |
 | `tickets.user_id` → `users` | `restrict` | Tiket tidak boleh kehilangan pelapor; user hanya soft delete. |
 | `tickets.category_id` → `categories` | `restrict` | Kategori wajib selama tiket ada. |
+| `users.role_code` → `roles.code` | `restrict` | Role dipakai audit/tiket; nilai lookup tidak pernah dihapus. |
+| `users.division_code` → `divisions.code` | `set null` | Divisi nullable. |
+| `tickets.status_code` → `ticket_statuses.code` | `restrict` | Status wajib selama tiket ada. |
+| `tickets.priority_code` → `priorities.code` | `restrict` | Prioritas wajib selama tiket ada. |
+| `tickets.escalation_level_code` → `escalation_levels.code` | `restrict` | Level eskalasi wajib dan kodenya tidak dihapus. |
+| `ticket_schedules.status_code` → `ticket_schedule_statuses.code` | `restrict` | Status jadwal wajib dan kodenya tidak dihapus. |
+| `asset_logs.action_code` → `asset_log_actions.code` | `restrict` | Kode aksi riwayat aset wajib dan kodenya tidak dihapus. |
+| `tickets.rejected_reason_code` → `rejection_reasons.code` | `restrict` | Alasan penolakan tetap terhubung ke lookup. |
+| `notifications.type_code` → `notification_types.code` | `set null` | Referensi opsional; notifikasi tetap tersimpan. |
+| `audit_logs.action_code` → `audit_actions.code` | `restrict` | Aksi audit wajib dan lookup tidak dihapus. |
+| `attachments.file_type_code` → `file_types.code` | `restrict` | Tipe file yang divalidasi tetap tercatat. |
+| `sla_policies.priority_code` → `priorities.code` | `restrict` | Kebijakan SLA menempel pada satu prioritas. |
+| `assets.condition_code` → `asset_conditions.code` | `restrict` | Kondisi wajib selama aset ada. |
+| `assets.status_code` → `asset_statuses.code` | `restrict` | Status operasional wajib selama aset ada. |
+| `asset_logs.condition_before_code`, `asset_logs.condition_after_code` → `asset_conditions.code` | `set null` | Kolom nullable; referensi hilang tidak menghapus riwayat. |
 | `asset_logs.actor_id`, `asset_logs.asset_id` → `users`/`assets` | `restrict` | Riwayat kerusakan wajib utuh. |
 | `asset_logs.ticket_id` → `tickets` | `set null` | Riwayat aset tetap tersimpan meski tiket dihapus. |
 | `tickets.room_id`, `tickets.asset_id`, `tickets.assigned_to`, `tickets.triaged_by` | `set null` | Kolom nullable; referensi hilang tidak menghapus tiket. |
-| `messages.ticket_id` → `tickets` | `cascade` | Anak langsung: pesan ikut terhapus bersama tiket. |
+| `messages.ticket_id` → `tickets` | `cascade` | Pesan ikut terhapus bersama tiket. |
 | `attachments.ticket_id`, `attachments.message_id` → `tickets`/`messages` | `cascade` | Berkas terikat baris induknya. |
-| `attachments.uploader_id`, `messages.sender_id` → `users` | `set null` | Identitas pengunggah/pengirim sekunder; pesan tidak boleh hilang. |
-| `ticket_schedules.ticket_id` → `tickets` | `cascade` | Anak langsung jadwal. |
-| `ticket_schedules.technician_id` → `users` | `restrict` | Jadwal tanpa teknisi tidak bermakna. |
-| `rooms.code`, `categories.slug`, `assets.asset_code`, `users.email`, `tickets.ticket_number`, `sla_policies.priority` | unique constraint | Menjaga keunikan master data & nomor tiket. |
-| `push_subscriptions.user_id` → `users` | `cascade` | Subscription ikut terhapus saat akun dihapus (hard delete). |
-| `categories.parent_id` → `categories` | `set null` | Menghapus kategori induk menurunkannya ke root, bukan menghapus turunan. |
+| `attachments.uploader_id`, `messages.sender_id` → `users` | `set null` | Identitas sekunder; pesan tidak boleh hilang. |
 
-**Unique constraint penting:** `users.email`, `rooms.code`, `categories.slug`, `assets.asset_code`, `sla_policies.priority`, `tickets.ticket_number`, `kbm_slots(room_id, day_of_week, start_time)`, `push_subscriptions.endpoint`.
+**Unique constraint penting:** `users.email`, `rooms.code`, `categories.slug`, `assets.asset_code`, `sla_policies.priority_code`, `tickets.ticket_number`, `kbm_slots(room_id, day_of_week, start_time)`, `push_subscriptions.endpoint`, plus `UNIQUE(code)` pada masing-masing 15 tabel lookup dan `status_transitions(from_status_code, to_status_code, role_code)`.
 
 **Integritas khusus:**
 
 * `check (csat_rating BETWEEN 1 AND 5)` dapat diterapkan sebagai check constraint MySQL [ASUMSI — opsional, aplikasi tetap memvalidasi].
-* Satu pelapor tiket: `user_id` **atau** `guest_*` yang terisi, tidak keduanya — aturan bisnis aplikasi (enum `source` menjadi penentu).
+* Satu pelapor tiket: `user_id` **atau** `guest_*` yang terisi, tidak keduanya — aturan bisnis aplikasi (foreign key `source_code` menjadi penentu).
 * Keunikan nomor bulanan `TK-YYYYMM-NNN` ditangani unique index; retry dilakukan aplikasi bila terjadi balapan penomoran [ASUMSI].
 * Overlap `ticket_schedules` dan rentang `kbm_slots` divalidasi aplikasi (lihat catatan §2.8 dan §2.9).
+* Seluruh FK lookup menunjuk ke kolom `.code` (UNIQUE); InnoDB otomatis membuat index pada kolom FK tersebut, sehingga daftar `INDEX(..._code)` di §2.1, §2.4, §2.5, dst. sekadar mendokumentasikan index yang memang sudah ada — bukan index duplikat terpisah.
+* Baris `status_transitions` dengan `from_status_code IS NULL` tidak dijaga unique index (NULL ≠ NULL); keunikan dan idempotensinya dijaga seeder dengan pencarian null-safe `<=>` (§2.16.4).
 
 ---
 
@@ -388,44 +580,44 @@ Tabel bawaan Laravel (`database` + `broadcast`), channel broadcast `App.Models.U
 
 Pola query utama pada dashboard dan halaman tiket adalah **filter → filter → urut**:
 
-* Saring `status` dan `priority`, lalu urutkan `created_at` DESC.
+* Saring `status_code` dan `priority_code`, lalu urutkan `created_at` DESC.
 * Filter lain: `category_id`, `room_id`, `assigned_to` (tugas saya), `user_id` (tiket saya).
 
-Karena MySQL membaca composite index dari kiri ke kanan (*leftmost prefix*), index `tickets(status, priority, created_at)` disusun: kolom yang dibandingkan dulu (`status`, `priority`) baru kolom pengurut (`created_at`). Konseptual:
+Karena MySQL membaca composite index dari kiri ke kanan (*leftmost prefix*), index `tickets(status_code, priority_code, created_at)` disusun: kolom yang dibandingkan dulu (`status_code`, `priority_code`) baru kolom pengurut (`created_at`). Konseptual:
 
 ```sql
--- Didukung penuh oleh INDEX(status, priority, created_at)
+-- Didukung penuh oleh INDEX(status_code, priority_code, created_at)
 SELECT * FROM tickets
-WHERE status = 'open' AND priority IN ('high', 'critical')
+WHERE status_code = 'OPEN' AND priority_code IN ('HIGH', 'CRITICAL')
 ORDER BY created_at DESC
 LIMIT 25;
 
--- Prefix index saja: cukup INDEX(status, ...) bagian kiri
-SELECT * FROM tickets WHERE status = 'in_progress';
+-- Prefix index saja: cukup INDEX(status_code, ...) bagian kiri
+SELECT * FROM tickets WHERE status_code = 'IN_PROGRESS';
 ```
 
 Catatan penting:
 
-* `IN (...)` pada `priority` tetap dapat memakai index, hanya bagian `status` saja yang memastikan urutan; pengurutan penuh baru terjamin saat `status` tetap dan `priority` juga bagian index.
+* `IN (...)` pada `priority_code` tetap dapat memakai index, hanya bagian `status_code` saja yang memastikan urutan; pengurutan penuh baru terjamin saat `status_code` tetap dan `priority_code` juga bagian index.
 * `tickets(asset_id)`, `tickets(triaged_by)`, `messages.sender_id`, `ticket_schedules.ticket_id` dsb. tetap dibuat karena InnoDB mewajibkan index pada setiap kolom FK.
 * `audit_logs(created_at)` dan `audit_logs(auditable_type, auditable_id)` menopang laporan audit (filter per objek dan per rentang waktu) — lihat §5.
 * `UNIQUE(kbm_slots(room_id, day_of_week, start_time))` dipakai sekaligus sebagai index baca saat validasi bentrok jadwal per ruang (prefix `room_id`).
 
 ### 4.2 Eager loading — mencegah N+1
 
-Daftar tiket selalu menampilkan relasi `category`, `room`, `assignee`, dan `reporter`. Pola yang benar (konseptual, Eloquent):
+Daftar tiket selalu menampilkan relasi `category`, `room`, `assignee`, `reporter`, serta lookup `status` dan `priority`. Pola yang benar (konseptual, Eloquent):
 
 ```php
-// ❌ N+1: 1 query tiket + N query category + N query user
-Ticket::where('status', 'open')->get();
+// ❌ N+1: 1 query tiket + N query category + N query user + N query status
+Ticket::where('status_code', 'OPEN')->get();
 
 // ✅ eager load: tetap 1 + k (k = jumlah relasi)
-Ticket::with(['category', 'room', 'assignee', 'reporter'])
-    ->where('status', 'open')
+Ticket::with(['status', 'priority', 'category', 'room', 'assignee', 'reporter'])
+    ->where('status_code', 'OPEN')
     ->paginate(25);
 ```
 
-* Eager loading wajib untuk setiap daftar yang me-render relasi (tiket, pesan + pengirim, aset + ruang).
+* Eager loading wajib untuk setiap daftar yang me-render relasi (tiket + `status`/`priority`/`category`, pesan + pengirim, aset + ruang).
 * Indirect N+1 pada relasi turunan (mis. `tickets.assignee.avatar_url`) cukup satu level `with` tambahan — `with(['assignee'])` sudah menyelesaikan karena relasi tersebut di-resolve satu batch.
 
 ### 4.3 Pagination
@@ -436,10 +628,17 @@ Ticket::with(['category', 'room', 'assignee', 'reporter'])
 
 ### 4.4 Lighthouse: `@with` dan batch loader
 
-* **`@with(field: ["category", "assignee", "room"])`** pada field `tickets` / `ticket` → Eloquent menyiapkan relasi sebelum resolve, sehingga resolusi field tidak memicu query per-baris.
+* **`@with(field: ["status", "priority", "category", "assignee", "room"])`** pada field `tickets` / `ticket` → Eloquent menyiapkan relasi sebelum resolve, sehingga resolusi field tidak memicu query per-baris.
 * Untuk resolusi custom di luar relasi Eloquent (mis. `auditLogs(auditable: ...)`), gunakan **batch loader** (DataLoader) Lighthouse supaya N permintaan dalam satu request digabung menjadi satu query `WHERE id IN (...)`.
 * Hindari `@resolver` yang menjalankan query di dalam loop; gabungkan dengan `whereIn` atau serahkan ke relasi Eloquent.
 * `N+1` juga dapat dipantau di local dengan logging query per request pada tahap pengujian.
+
+### 4.5 Index & optimasi tabel lookup
+
+* **Index standar:** setiap tabel lookup memiliki `UNIQUE(code)`; setiap kolom FK `_code` pada tabel inti juga ter-index (otomatis dibuat InnoDB saat FK ditambahkan). `status_transitions` memakai `UNIQUE(from_status_code, to_status_code, role_code)` plus index pada masing-masing kolom FK-nya (§2.16.4).
+* **Cache lookup di backend [ASUMSI — TTL 1 jam]:** ke-15 tabel lookup bersifat kecil dan nyaris-statis (hanya berubah saat seeder/redeploy), sehingga dimuat sekali lewat `Cache::remember('lookup.ticket_statuses', now()->addHour(), …)` — pola yang sama untuk tabel lain — lalu dipakai ulang di seluruh permintaan. TTL 1 jam dipilih agar perubahan hasil seeder terlihat tanpa restart worker [ASUMSI — belum dikonfirmasi].
+* **Eager load, bukan query per baris:** saat query daftar tiket, `status`, `priority`, dan `category` di-eager-load **satu batch** dengan `with()` Eloquent atau directive Lighthouse `@with(field: ["status", "priority", "category"])` — bukan resolve per baris (pola lengkap di §4.2 dan §4.4). Relasi lookup sama rapuhnya terhadap N+1 seperti relasi master data.
+* **Ukuran kecil → aman di-cache per-permintaan:** tiap tabel lookup berisi ≤ puluhan baris (11 status, 30 transisi, 4 prioritas, …), sehingga seluruh tabel muat dalam satu baris query dan satu entri cache — tidak memerlukan strategi cache turunan (tag invalidasi per baris).
 
 ---
 
@@ -451,8 +650,8 @@ Ticket::with(['category', 'room', 'assignee', 'reporter'])
   2. Setelah commit, event `ModelPerformedAction` dipancarkan; listener mendaftarkan job ke queue `database`.
   3. Job menulis baris `audit_logs` — bila job gagal, transaksi inti tetap utuh (log adalah efek samping, bukan syarat keberhasilan).
   4. Bila transaksi dibatalkan, event tidak pernah dipancarkan sehingga tidak ada log untuk aksi yang tidak terjadi.
-* **Kolom `changes` hanya menyimpan diff**, bukan seluruh baris: `{"priority": {"before": "low", "after": "high"}}`. Alasan: hemat ruang, aman (tidak menyalin data sensitif seperti hash), dan cukup untuk rekonstruksi riwayat.
-* **Aksi sistem** (auto-close 72 jam, penghapusan otomatis) mencatat `actor_id = NULL` dan tetap memakai `action` yang sama (`ticket.auto_closed`), sehingga laporan "siapa melakukan apa" tetap utuh.
+* **Kolom `changes` hanya menyimpan diff**, bukan seluruh baris: `{"priority_code": {"before": "MEDIUM", "after": "HIGH"}}`. Alasan: hemat ruang, aman (tidak menyalin data sensitif seperti hash), dan cukup untuk rekonstruksi riwayat.
+* **Aksi sistem** (auto-close 72 jam, penghapusan otomatis) mencatat `actor_id = NULL` dan tetap memakai `action_code` yang sama (`AUTO_CLOSED` dari `audit_actions`, disertai `action_name` snapshot), sehingga laporan "siapa melakukan apa" tetap utuh.
 * **Retensi [ASUMSI]:** baris berumur **lebih dari 1 tahun** diarsipkan secara berkala ke tabel `audit_logs_archive` (atau berkas backup) lalu dihapus dari tabel aktif — alasan: menjaga ukuran tabel aktif dan kecepatan laporan tahunan. Kebijakan ini belum dikonfirmasi pemilik produk (lihat §7).
 * **Index waktu untuk laporan:** `INDEX(created_at)` menopang filter rentang tanggal (laporan bulanan/tahunan); `INDEX(auditable_type, auditable_id)` menopang riwayat per objek; `INDEX(actor_id)` menopang riwayat per pelaku.
 * Perencanaan arsip berjalan sebagai scheduled task Laravel (harian), bukan pada rute HTTP.
@@ -471,34 +670,36 @@ sequenceDiagram
     C->>E: dispatch event (afterCommit)
     E->>Q: antar job RecordAuditLog
     C-->>C: respon ke klien (tanpa menunggu log)
-    Q->>A: tulis baris (action, changes diff, ip, ua)
+    Q->>A: tulis baris (action_code, action_name, changes diff, ip, ua)
 ```
 
 ---
 
 ## 6. Migrasi dari Skema Sistem Lama
 
-Skema lama (dokumentasi: `docs/archive/DATABASE-v1.md`) berisi 6 tabel inti: `users`, `tickets`, `ticket_milestones`, `conversations`, `messages`, plus tabel bawaan. Skema target berisi 15 tabel. Rincian perubahan:
+Skema lama (dokumentasi: `docs/archive/DATABASE-v1.md`) berisi 6 tabel inti: `users`, `tickets`, `ticket_milestones`, `conversations`, `messages`, plus tabel bawaan. Skema target berisi **30 tabel (15 inti + 15 lookup)**. Rincian perubahan:
 
 | Aspek | Skema lama | Skema target | Tindakan |
 | :--- | :--- | :--- | :--- |
-| Role `users.role` | 3: `user`, `admin`, `agent` | 4: `super_admin`, `supervisor`, `technician`, `requester` | Remap data + alter enum. |
-| Status tiket | 5: `open`, `in_progress`, `pending_review`, `resolved`, `closed` | 11 status (§2.7) | Mapping pemetaan di bawah. |
-| Prioritas | 3: `low`, `medium`, `high` | 4: + `critical` | Tambah nilai enum; data lama tidak berubah. |
+| Role `users.role` | 3: `user`, `admin`, `agent` | 4: `SUPER_ADMIN`, `SUPERVISOR`, `TECHNICIAN`, `REQUESTER` (tabel `roles`, §2.16.2) | **Migrasi ke tabel lookup + seeder:** baris `roles` disisipi seeder idempotent, lalu `users.role_code` di-backfill: `user` → `REQUESTER`, `agent` → `TECHNICIAN`, `admin` → `SUPER_ADMIN` [ASUMSI — `admin` lama bisa juga berperan sebagai `SUPERVISOR`, perlu konfirmasi]. |
+| Status tiket | 5: `open`, `in_progress`, `pending_review`, `resolved`, `closed` | 11 status di `ticket_statuses` (§2.16.3), kode UPPER_SNAKE | **Migrasi ke tabel lookup + seeder:** `ticket_statuses` + `status_transitions` diisi seeder, `tickets.status_code` di-backfill sesuai §6.1. |
+| Prioritas | 3: `low`, `medium`, `high` | 4: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` (tabel `priorities`, §2.16.5) | **Migrasi ke tabel lookup + seeder:** sisipkan `CRITICAL` lewat seeder `priorities`; data lama tidak berubah. |
 | Ruang chat | `conversations` (2 tipe `user_admin` / `agent_admin`) | **Tabel `conversations` dihapus** — satu ruang per tiket + `messages.is_internal` | Merge & migrasi pesan (di bawah). |
 | Milestone | `ticket_milestones` | **Dihapus dari desain target** | Tabel baru tidak dibuat; status data lama → **Pertanyaan Terbuka** (§7). |
 | Kolom tiket | `admin_id`, `agent_id` | `assigned_to`, `triaged_by`, + kolom SLA/tamu/CSAT | Backfill & rename. |
 
 ### 6.1 Pemetaan status 5 → 11
 
-| Status lama | Status baru | Catatan |
+Nilai lama (lowercase, enum) dipetakan ke `code` baru di `ticket_statuses` (UPPER_SNAKE_CASE):
+
+| Status lama | Status baru (`ticket_statuses.code`) | Catatan |
 | :--- | :--- | :--- |
-| `open` | `open` | Langsung. |
-| `in_progress` | `in_progress` | Langsung. |
-| `pending_review` | `pending` | Diasumsikan "menunggu review/tindak lanjut" [ASUMSI — perlu konfirmasi: bisa juga `pending_verification`]. |
-| `resolved` | `resolved` | Langsung. |
-| `closed` | `closed` | Langsung. |
-| — | `assigned`, `scheduled`, `escalated`, `reopened`, `pending_verification`, `rejected_spam` | Status baru; tidak ada data historis. |
+| `open` | `OPEN` | Langsung. |
+| `in_progress` | `IN_PROGRESS` | Langsung. |
+| `pending_review` | `PENDING` | Diasumsikan "menunggu review/tindak lanjut" [ASUMSI — perlu konfirmasi: bisa juga `PENDING_VERIFICATION`]. |
+| `resolved` | `RESOLVED` | Langsung. |
+| `closed` | `CLOSED` | Langsung. |
+| — | `ASSIGNED`, `SCHEDULED`, `ESCALATED`, `REOPENED`, `PENDING_VERIFICATION`, `REJECTED_SPAM` | Status baru; tidak ada data historis. |
 
 ### 6.2 Penghapusan `conversations`
 
@@ -508,15 +709,17 @@ Dulu: dua ruang per tiket (`user_admin` untuk pengguna↔admin, `agent_admin` an
 * Pesan dari `conversation` bertipe `agent_admin` → `is_internal = true` (Internal Note).
 * `conversation_id` lama dipakai sebagai kunci batching saat menyalin ke `messages` baru, lalu kolom `conversation_id` dan tabel `conversations` dihapus.
 
-### 6.3 Tabel baru (11)
+### 6.3 Tabel baru (11 inti + 15 lookup)
 
-`rooms`, `categories`, `assets`, `asset_logs`, `sla_policies`, `ticket_schedules`, `kbm_slots`, `attachments`, `otp_tokens`, `audit_logs`, `push_subscriptions`.
+Tabel inti: `rooms`, `categories`, `assets`, `asset_logs`, `sla_policies`, `ticket_schedules`, `kbm_slots`, `attachments`, `otp_tokens`, `audit_logs`, `push_subscriptions`.
+
+Tabel lookup (§2.16): `roles`, `ticket_statuses`, `status_transitions`, `priorities`, `asset_conditions`, `asset_statuses`, `divisions`, `notification_types`, `audit_actions`, `asset_log_actions`, `rejection_reasons`, `file_types`, `ticket_sources`, `ticket_schedule_statuses`, `escalation_levels` — seluruhnya **diisi seeder idempotent** sesuai `docs/LOOKUP_REFERENCE.md` §3 (bukan migrasi data lama).
 
 ### 6.4 Strategi migrasi data — seeding ulang vs backfill [ASUMSI]
 
 | Kelompok data | Strategi | Alasan |
 | :--- | :--- | :--- |
-| Master data baru (`rooms`, `categories`, `sla_policies`, `kbm_slots`) | **Seeding ulang** (seeder deterministik) | Data rujukan buatan sendiri, volume kecil, tidak ada riwayat yang harus dipertahankan. |
+| Master data baru (`rooms`, `categories`, `sla_policies`, `kbm_slots`) + **15 tabel lookup** | **Seeding ulang** (seeder deterministik, idempotent) | Data rujukan buatan sendiri, volume kecil, tidak ada riwayat yang harus dipertahankan. Isi lookup mengikuti `docs/LOOKUP_REFERENCE.md` §3. |
 | Data transaksi (`users`, `tickets`, `messages`, + `attachments` bila ada) | **Backfill** (satu kali, idempoten) | Riwayat tiket dan percakapan harus utuh untuk laporan. |
 | `ticket_milestones` | **Ditahan** — tidak dimigrasikan sampai §7 terjawab | Modul milestone tidak ada di spesifikasi baru; memindahkan data ke tabel yang tidak ada berarti kehilangan riwayat. |
 | `notifications` | Tidak ada data lama (tabel lama belum pernah dibuat) | Tabel dibuat baru. |
@@ -528,10 +731,10 @@ flowchart LR
     A[Expand: buat tabel baru<br/>dan kolom baru nullable] --> B[Backfill: salin data lama<br/>dengan pemetaan §6.1-§6.2]
     B --> C[Verify: cocokkan jumlah baris<br/>dan sampling data]
     C --> D[Contract: hapus kolom/tabel lama<br/>dan tambahkan constraint final]
-    D --> E[Seed: master data baru<br/>rooms, categories, sla_policies, kbm_slots]
+    D --> E[Seed: master data baru<br/>rooms, categories, lookup 15 tabel]
 ```
 
-* Urutan pembuatan tabel mengikuti dependensi FK: `users` → `rooms`/`categories` → `assets` → `tickets` → (`asset_logs`, `ticket_schedules`, `messages`, `attachments`) → (`notifications`, `otp_tokens`, `audit_logs`, `push_subscriptions`).
+* Urutan pembuatan tabel mengikuti dependensi FK: **15 tabel lookup** → `users` → `rooms`/`categories` → `assets` → `tickets` → (`asset_logs`, `ticket_schedules`, `messages`, `attachments`) → (`notifications`, `otp_tokens`, `audit_logs`, `push_subscriptions`).
 * Migration lama (`conversations`, `ticket_milestones`) tetap ada di riwayat migrasi tetapi tidak dijalankan ulang pada instalasi baru (`migrate:fresh` menghasilkan skema target murni).
 * Pada lingkungan uji, seed data baru dibuat ulang sepenuhnya (`migrate:fresh --seed`) karena volume riwayat tidak diperlukan.
 
@@ -545,11 +748,14 @@ flowchart LR
 | Q2 | **Modul milestone dihapus?** `ticket_milestones` tidak muncul di spesifikasi baru. Konfirmasi: modulnya dihapus, atau digantikan fungsi lain (mis. `ticket_schedules`)? | Menentukan apakah data milestone dimigrasikan atau diarsipkan. | Terbuka — **harus dikonfirmasi**. |
 | Q3 | **Retensi `audit_logs`.** Asumsi di §5: arsip baris > 1 tahun. Berapa lama retensi minimum yang disyaratkan? | Menentukan jadwal job arsip dan ukuran penyimpanan. | [ASUMSI] — perlu konfirmasi. |
 | Q4 | **Driver queue.** Kontrak menyebut `database` [ASUMSI]. Apakah tetap `database` ketika beban real-time (broadcast, audit, notifikasi) meningkat? | Menentukan kebutuhan Redis di lingkungan produksi. | [ASUMSI] — perlu konfirmasi. |
-| Q5 | **Kolom divisi `users`.** Kontrak menulis "division/tech division" — satu kolom (`division`, dipilih di §2.1) atau dua kolom (`division` + `tech_division` khusus teknisi)? | Menentukan filter assignment teknisi per bidang (IT Support/Sarpras). | [ASUMSI] — perlu konfirmasi. |
-| Q6 | **Alur verifikasi tiket internal.** Sesuai matriks `docs/PRD.md` §4.3.2, **semua** tiket (internal maupun tamu) masuk `pending_verification` lebih dulu. Konfirmasi: apakah tiket internal perlu tahap verifikasi yang sama, atau boleh langsung `open` (verifikasi hanya untuk tamu)? | Menentukan default value kolom `status` dan beban antrean verifikasi supervisor. | Ikut PRD (semua lewat verifikasi) sampai dikonfirmasi lain. |
+| Q5 | **Kolom divisi `users`.** Kontrak menulis "division/tech division". **Sebagian terjawab:** kebutuhan daftar/label divisi kini dijawab oleh tabel `divisions` (§2.16.8) + `users.division_code` (FK → `divisions.code`), sehingga filter assignment per bidang (`IT_SUPPORT`/`SARPAS`) memakai satu kolom FK. Yang **tetap terbuka**: satu kolom (`division_code`) atau dua kolom (`division_code` + `tech_division` khusus teknisi)? | Menentukan filter assignment teknisi per bidang (IT Support/Sarpras). | [ASUMSI] — daftar divisi terjawab, "satu vs dua kolom" perlu konfirmasi. |
 | Q7 | **Penomoran `ticket_number`** `TK-YYYYMM-NNN` — apakah restart tiap bulan dan siapa yang berhak memperoleh nomor untuk tiket tamu yang diverifikasi? | Dampak pada balapan penomoran dan urutan verifikasi. | [ASUMSI] — perlu konfirmasi. |
 | Q8 | **Disk lampiran** (`local` private + signed URL, §2.11) vs `public` dengan URL langsung. | Keamanan dokumen sekolah vs kemudahan unduh PDF. | [ASUMSI] — perlu konfirmasi. |
 | Q9 | **Pembersihan otomatis** `otp_tokens` dan `tracking_*` kadaluarsa — apakah sudah masuk scope scheduler? | Menentukan pekerjaan pada increment scheduler. | [ASUMSI] — perlu konfirmasi. |
 | Q10 | **Referensi lintas dokumen:** `docs/PRD.md` (aturan bisnis) dan `docs/ARCHITECTURE.md` (arsitektur) keduanya sudah ada di `docs/` versi v2; versi lama tersimpan di `docs/archive/`. | Rujukan dalam dokumen ini valid. | ✅ Terjawab (2026-12-04). |
+**Catatan akibat keputusan lookup (2026-12-04):**
+
+* Nilai status/prioritas/role di seluruh lapisan kini **UPPER_SNAKE_CASE** (`code`), sedangkan kolom boolean/numerik (`is_internal`, `day_of_week`, `csat_rating`) tetap memakai tipe primitif, bukan enum.
+* Validasi transisi status berpindah dari enum ke **tabel `status_transitions`** (§2.16.4), sehingga perubahan matriks transisi cukup lewat seeder tanpa migrasi skema.
 
 **Hal yang sudah diputuskan dan tidak boleh dibuka kembali** (dari kontrak kanonikal): engine MySQL, 4 role internal, 11 status tiket, 4 prioritas, parameter SLA & pause-nya, parameter OTP, rate limit form tamu, batas lampiran, satu ruang chat per tiket dengan `is_internal`, channel broadcast `ticket.{id}` dan `App.Models.User.{id}`, eskalasi dua level, auto-close 72 jam, serta CSAT sebagai kolom `tickets`.
