@@ -25,9 +25,9 @@
 
 | # | Tabel | Kolom khusus | Nilai awal | Seeder di |
 | :--: | :--- | :--- | :--- | :--- |
-| 1 | `roles` | — | 4 | Inkremen 1 |
+| 1 | `roles` | — | 3 | Inkremen 1 |
 | 2 | `ticket_statuses` | `badge_tone`, `badge_style`, `is_terminal`, `pause_sla` | 11 | Inkremen 1 |
-| 3 | `status_transitions` | `requires_reason`, `requires_assignee` | 30 baris | Inkremen 1 |
+| 3 | `status_transitions` | `requires_reason`, `requires_assignee` | 27 baris | Inkremen 1 |
 | 4 | `priorities` | `badge_tone` | 4 | Inkremen 1 |
 | 5 | `asset_conditions` | `severity` | 4 **[ASUMSI]** | Inkremen 1 |
 | 6 | `asset_statuses` | — | 3 **[ASUMSI]** | Inkremen 1 |
@@ -39,7 +39,7 @@
 | 12 | `file_types` | `extensions`, `mime_type`, `max_bytes` | 6 **[ASUMSI]** | Inkremen 1 |
 | 13 | `ticket_sources` | — | 2 | Inkremen 1 |
 | 14 | `ticket_schedule_statuses` | — | 3 | Inkremen 1 |
-| 15 | `escalation_levels` | — | 3 | Inkremen 1 |
+| 15 | `escalation_levels` | — | 2 | Inkremen 1 |
 
 Total tabel target sistem: **15 (non-lookup) + 15 (lookup) = 30 tabel**. Keputusan memasukkan seluruh lookup ke versi awal tercatat di `docs/STATUS.md` §4.1.
 
@@ -51,12 +51,11 @@ Total tabel target sistem: **15 (non-lookup) + 15 (lookup) = 30 tabel**. Keputus
 
 | code | name | description |
 | :--- | :--- | :--- |
-| `SUPER_ADMIN` | Super Admin | Master data, kebijakan, moderasi, audit |
-| `SUPERVISOR` | Supervisor / Dispatcher | Triase & pengawasan SLA |
+| `SUPER_ADMIN` | Super Admin | Master data, kebijakan, moderasi, triase/penugasan, audit |
 | `TECHNICIAN` | Technician | Eksekusi penanganan |
 | `REQUESTER` | Internal Requester | Pelapor & pemantau |
 
-Catatan: **otorisasi teknis tetap di Policy kode** (Laravel Policy + directive `@can`/`@guard`) — tabel `roles` hanya lookup data/tampilan/filter. Matriks hak akses ada di PRD §6. Keempat nilai bersifat kanonikal (tidak bertambah) tetapi tetap dimodelkan sebagai tabel karena membawa label/urutan navigasi dan menjadi acuan otoritas transisi **[ASUMSI — dikonfirmasi pengguna 2026-12-04: role dipisah jadi tabel]**.
+Catatan: **otorisasi teknis tetap di Policy kode** (Laravel Policy + directive `@can`/`@guard`) — tabel `roles` hanya lookup data/tampilan/filter. Matriks hak akses ada di PRD §6. Ketiga nilai bersifat kanonikal untuk versi ini, tetapi tetap dimodelkan sebagai tabel karena membawa label/urutan navigasi dan menjadi acuan otoritas transisi **[ASUMSI — dikonfirmasi pengguna 2026-12-04: role dipisah jadi tabel; role `SUPERVISOR` dihapus dari cakupan versi ini 2026-12-05]**. Registrasi publik hanya menghasilkan `REQUESTER`; akun `TECHNICIAN` dan `SUPER_ADMIN` dibuat oleh Super Admin. Menambah role baru kelak cukup lewat seeder (tanpa migrasi skema).
 
 ### 3.2 `ticket_statuses`
 
@@ -89,40 +88,39 @@ Kolom: `from_status_code` (NULL = pembuatan tiket), `to_status_code`, `role_code
 | :--: | :--- | :--- | :--- | :--: | :--: |
 | 1 | *(NULL — baru)* | `PENDING_VERIFICATION` | `REQUESTER` | — | — |
 | 2 | *(NULL — baru)* | `PENDING_VERIFICATION` | `GUEST` | — | — |
-| 3 | `PENDING_VERIFICATION` | `OPEN` | `SUPERVISOR` | — | — |
-| 4 | `PENDING_VERIFICATION` | `OPEN` | `SUPER_ADMIN` | — | — |
-| 5 | `PENDING_VERIFICATION` | `REJECTED_SPAM` | `SUPERVISOR` | ✅ | — |
-| 6 | `PENDING_VERIFICATION` | `REJECTED_SPAM` | `SUPER_ADMIN` | ✅ | — |
-| 7 | `REJECTED_SPAM` | `OPEN` | `SUPER_ADMIN` | — | — |
-| 8 | `OPEN` | `ASSIGNED` | `SUPERVISOR` | — | ✅ |
-| 9 | `ASSIGNED` | `SCHEDULED` | `SUPERVISOR` | — | — |
-| 10 | `ASSIGNED` | `SCHEDULED` | `TECHNICIAN` | — | — |
-| 11 | `ASSIGNED` | `IN_PROGRESS` | `TECHNICIAN` | — | — |
-| 12 | `SCHEDULED` | `IN_PROGRESS` | `TECHNICIAN` | — | — |
-| 13 | `IN_PROGRESS` | `PENDING` | `TECHNICIAN` | — | — |
-| 14 | `PENDING` | `IN_PROGRESS` | `TECHNICIAN` | — | — |
-| 15 | `IN_PROGRESS` | `RESOLVED` | `TECHNICIAN` | ✅ (catatan penyelesaian) | — |
-| 16 | `IN_PROGRESS` | `ESCALATED` | `TECHNICIAN` | — | — |
-| 17 | `PENDING` | `ESCALATED` | `SUPERVISOR` | — | — |
-| 18 | `ESCALATED` | `IN_PROGRESS` | `SUPERVISOR` | — | — |
-| 19 | `ESCALATED` | `RESOLVED` | `SUPERVISOR` | — | — |
-| 20 | `ESCALATED` | `RESOLVED` | `TECHNICIAN` | — | — |
-| 21 | `RESOLVED` | `REOPENED` | `REQUESTER` | ✅ | — |
-| 22 | `RESOLVED` | `REOPENED` | `SUPERVISOR` | ✅ | — |
-| 23 | `RESOLVED` | `REOPENED` | `SUPER_ADMIN` | ✅ | — |
-| 24 | `RESOLVED` | `CLOSED` | `SUPERVISOR` | — | — |
-| 25 | `RESOLVED` | `CLOSED` | `SYSTEM` (auto-close 72 jam **[ASUMSI]**) | — | — |
-| 26 | `CLOSED` | `REOPENED` | `SUPER_ADMIN` | ✅ | — |
-| 27 | `REOPENED` | `OPEN` | `SUPERVISOR` | — | — |
-| 28 | `PENDING_VERIFICATION` | `CLOSED` | `REQUESTER` (batalkan) | ✅ | — |
-| 29 | `OPEN` | `CLOSED` | `REQUESTER` (batalkan) | ✅ | — |
-| 30 | `ASSIGNED` | `CLOSED` | `REQUESTER` (batalkan) | ✅ | — |
+| 3 | `PENDING_VERIFICATION` | `OPEN` | `SUPER_ADMIN` | — | — |
+| 4 | `PENDING_VERIFICATION` | `REJECTED_SPAM` | `SUPER_ADMIN` | ✅ | — |
+| 5 | `REJECTED_SPAM` | `OPEN` | `SUPER_ADMIN` | — | — |
+| 6 | `OPEN` | `ASSIGNED` | `SUPER_ADMIN` | — | ✅ |
+| 7 | `ASSIGNED` | `SCHEDULED` | `SUPER_ADMIN` | — | — |
+| 8 | `ASSIGNED` | `SCHEDULED` | `TECHNICIAN` | — | — |
+| 9 | `ASSIGNED` | `IN_PROGRESS` | `TECHNICIAN` | — | — |
+| 10 | `SCHEDULED` | `IN_PROGRESS` | `TECHNICIAN` | — | — |
+| 11 | `IN_PROGRESS` | `PENDING` | `TECHNICIAN` | — | — |
+| 12 | `PENDING` | `IN_PROGRESS` | `TECHNICIAN` | — | — |
+| 13 | `IN_PROGRESS` | `RESOLVED` | `TECHNICIAN` | ✅ (catatan penyelesaian) | — |
+| 14 | `IN_PROGRESS` | `ESCALATED` | `TECHNICIAN` | — | — |
+| 15 | `PENDING` | `ESCALATED` | `SYSTEM` (otomatis, 200% SLA) | — | — |
+| 16 | `ESCALATED` | `IN_PROGRESS` | `SUPER_ADMIN` | — | — |
+| 17 | `ESCALATED` | `RESOLVED` | `TECHNICIAN` | — | — |
+| 18 | `ESCALATED` | `RESOLVED` | `SUPER_ADMIN` | — | — |
+| 19 | `RESOLVED` | `REOPENED` | `REQUESTER` | ✅ | — |
+| 20 | `RESOLVED` | `REOPENED` | `SUPER_ADMIN` | ✅ | — |
+| 21 | `RESOLVED` | `CLOSED` | `SUPER_ADMIN` | — | — |
+| 22 | `RESOLVED` | `CLOSED` | `SYSTEM` (auto-close 72 jam **[ASUMSI]**) | — | — |
+| 23 | `CLOSED` | `REOPENED` | `SUPER_ADMIN` | ✅ | — |
+| 24 | `REOPENED` | `OPEN` | `SUPER_ADMIN` | — | — |
+| 25 | `PENDING_VERIFICATION` | `CLOSED` | `REQUESTER` (batalkan) | ✅ | — |
+| 26 | `OPEN` | `CLOSED` | `REQUESTER` (batalkan) | ✅ | — |
+| 27 | `ASSIGNED` | `CLOSED` | `REQUESTER` (batalkan) | ✅ | — |
 
-> **30 baris seeder** hasil pemecahan 22 aturan matriks PRD §4.3.2 per role (PRD #3, #4, #16 dipecah dua; #22 dipecah tiga; #19 auto-close memakai `SYSTEM`). Kolom `sort_order` mengikuti urutan tabel di atas.
+> **27 baris seeder** hasil pemecahan 22 aturan matriks PRD §4.3.2 per role (PRD #7, #16 dipecah dua; #17 dipecah dua; #22 dipecah tiga; #14 otomatis memakai `SYSTEM`; #19 auto-close memakai `SYSTEM`). Kolom `sort_order` mengikuti urutan tabel di atas.
+>
+> **Catatan keputusan 2026-12-05:** role `SUPERVISOR` dihapus dari versi ini, sehingga seluruh tugasnya (verifikasi, triase, assign/reassign, jadwal, monitoring SLA, tutup/buka ulang) berpindah ke `SUPER_ADMIN`. Karena role tersimpan di tabel lookup, menambahkan kembali `SUPERVISOR` kelak cukup lewat baris seeder baru tanpa migrasi skema.
 >
 > **Idempotensi:** baris dengan `from_status_code IS NULL` tidak tercakup unique index MySQL (NULL ≠ NULL) — seeder wajib memakai pencarian null-safe (`WHERE from_status_code <=> ?`).
 >
-> Backend **wajib** memvalidasi transisi dari tabel ini (bukan hardcode, bukan tombol UI): transisi tanpa baris yang cocok → error GraphQL. Aturan tambahan yang tidak muat di kolom (mis. "wajib memilih teknisi **& divisi**" pada #6) tetap hidup di Policy/domain service dan didokumentasikan di PRD.
+> Backend **wajib** memvalidasi transisi dari tabel ini (bukan hardcode, bukan tombol UI): transisi tanpa baris yang cocok → error GraphQL. Aturan tambahan yang tidak muat di kolom (mis. "wajib memilih teknisi **& divisi**" pada #6, dan "catatan penyelesaian wajib" pada #13 meskipun `requires_reason` hanya boolean) tetap hidup di Policy/domain service dan didokumentasikan di PRD.
 
 ### 3.4 `priorities`
 
@@ -167,15 +165,15 @@ Dipakai `users.division_code` (nullable). Keputusan "satu kolom divisi" menjawab
 
 | code | name | description (pemicu → penerima) | sort_order |
 | :--- | :--- | :--- | :---: |
-| `TICKET_CREATED` | Tiket Baru Masuk | Tiket baru → Supervisor & Super Admin | 10 |
+| `TICKET_CREATED` | Tiket Baru Masuk | Tiket baru → Super Admin | 10 |
 | `TICKET_VERIFIED` | Tiket Terverifikasi | `PENDING_VERIFICATION` → `OPEN` → Requester | 20 |
 | `TICKET_ASSIGNED` | Penugasan Teknisi | Assign/reassign → Technician | 30 |
 | `MESSAGE_RECEIVED` | Pesan Baru | Pesan chat → partisipan lain | 40 |
 | `STATUS_CHANGED` | Status Berubah | Perubahan status → pelapor | 50 |
-| `SLA_WARNING` | SLA Mendekati Batas | ≤100% target → Supervisor & Super Admin **[ASUMSI ambang]** | 60 |
-| `SLA_BREACHED` | SLA Terlampaui | >100% target → Supervisor & Super Admin | 70 |
+| `SLA_WARNING` | SLA Mendekati Batas | ≤100% target → Super Admin **[ASUMSI ambang]** | 60 |
+| `SLA_BREACHED` | SLA Terlampaui | >100% target → Super Admin | 70 |
 | `AUTO_CLOSED` | Tiket Ditutup Otomatis | Auto-close 72 jam → Requester | 80 |
-| `TICKET_ESCALATED` | Tiket Dieskalasi | Eskalasi L1/L2 → Supervisor & Super Admin | 90 |
+| `TICKET_ESCALATED` | Tiket Dieskalasi | Eskalasi L1 → Super Admin | 90 |
 
 Kolom `notifications.type` (nama kelas Laravel, bawaan framework) **tetap ada**; `notifications.type_code` menjadi FK ke `notification_types.code`. Pemetaan kelas ↔ kode ada di konfigurasi kode.
 
@@ -210,7 +208,7 @@ Daftar ini bersifat **seed awal, dapat bertambah** seiring fitur (seeder idempot
 | `DIPERBAIKI` | Diperbaiki |
 | `DIALIH_RUANGKAN` | Dialih Ruangkan |
 
-`asset_logs.action_code` menjadi FK ke `asset_log_actions.code`; tabel lookup dipakai untuk dropdown log perbaikan teknisi (UI C5) dan filter riwayat aset.
+`asset_logs.action_code` menjadi FK ke `asset_log_actions.code`; tabel lookup dipakai untuk dropdown log perbaikan teknisi (UI B5) dan filter riwayat aset.
 
 ### 3.11 `rejection_reasons` **[ASUMSI]**
 
@@ -259,10 +257,9 @@ Batas per pesan (5), per submit tamu (3), dan per tiket (50 MB) tetap parameter 
 | code | name | description |
 | :--- | :--- | :--- |
 | `NONE` | Belum dieskalasi | Nilai awal tiket sebelum eskalasi. |
-| `L1` | Level 1 | Eskalasi dari teknisi ke supervisor. |
-| `L2` | Level 2 | Eskalasi dari supervisor ke super admin. |
+| `L1` | Level 1 | Eskalasi dari teknisi ke super admin (satu level untuk versi ini). |
 
-`tickets.escalation_level_code` menggunakan foreign key ke `escalation_levels.code`.
+`tickets.escalation_level_code` menggunakan foreign key ke `escalation_levels.code`. Level `L2` dihapus dari seeder versi ini; status `ESCALATED` tetap ada. Menambah level baru kelak cukup lewat seeder.
 
 ---
 
@@ -292,11 +289,11 @@ Semua kolom pilihan domain yang dibahas pada dokumen ini menunjuk `code` tabel l
    } as const;
 
    export const PRIORITY = { LOW: 'LOW', MEDIUM: 'MEDIUM', HIGH: 'HIGH', CRITICAL: 'CRITICAL' } as const;
-   export const ROLE = { SUPER_ADMIN: 'SUPER_ADMIN', SUPERVISOR: 'SUPERVISOR', TECHNICIAN: 'TECHNICIAN', REQUESTER: 'REQUESTER' } as const;
+   export const ROLE = { SUPER_ADMIN: 'SUPER_ADMIN', TECHNICIAN: 'TECHNICIAN', REQUESTER: 'REQUESTER' } as const;
 
    // pemakaian
    if (ticket.status.code === STATUS.RESOLVED) { … }
-   if (user.role.code === ROLE.SUPERVISOR) { … }
+   if (user.role.code === ROLE.SUPER_ADMIN) { … }
    ```
 
 3. **Guard rute/policy frontend** membandingkan `role.code`, bukan string lepas dan bukan `id`.
@@ -318,8 +315,8 @@ Daftar query lookup (kontrak lengkap di `docs/API_SPEC.md` §3):
 | `divisions` | semua role internal |
 | `notificationTypes` | semua role internal |
 | `auditActions` | `SUPER_ADMIN` |
-| `assetLogActions` | `SUPERVISOR`, `TECHNICIAN`, `SUPER_ADMIN` |
-| `rejectionReasons` | `SUPERVISOR`, `SUPER_ADMIN` |
+| `assetLogActions` | `TECHNICIAN`, `SUPER_ADMIN` |
+| `rejectionReasons` | `SUPER_ADMIN` |
 | `fileTypes` | semua role internal + **publik** (form tamu menampilkan batas) **[ASUMSI]** |
 | `ticketSources`, `ticketScheduleStatuses`, `escalationLevels` | semua role internal |
 
@@ -338,8 +335,8 @@ Tidak ada enum GraphQL. Semua pilihan domain, termasuk sumber tiket, status jadw
 
 ## 8. `[ASUMSI]` baru dari keputusan ini & Pertanyaan Terbuka
 
-Asumsi yang belum diputuskan ditandai di tabel atas dan dikonsolidasikan di `docs/STATUS.md` §4.2 (A30–A31) serta §5 (Pertanyaan Terbuka 12). Keputusan pengguna tentang lookup dan foreign key dicatat di `docs/STATUS.md` §4.1.
+Asumsi yang belum diputuskan ditandai di tabel atas dan dikonsolidasikan di `docs/STATUS.md` §4.2 (A29–A30) serta §5 (Pertanyaan Terbuka 12). Keputusan pengguna tentang lookup dan foreign key dicatat di `docs/STATUS.md` §4.1.
 
-1. **A30** — lookup read-only via seeder di versi awal (halaman kelola = pengembangan lanjutan).
-2. **A31** — `fileTypes` diekspos juga ke skema publik.
+1. **A29** — lookup read-only via seeder di versi awal (halaman kelola = pengembangan lanjutan).
+2. **A30** — `fileTypes` diekspos juga ke skema publik.
 3. **Pertanyaan Terbuka §5 no. 12:** apakah query `fileTypes` tersedia untuk portal publik?

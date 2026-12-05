@@ -24,11 +24,11 @@
 
    | Endpoint | Middleware | Pengguna | Skema |
    | :--- | :--- | :--- | :--- |
-   | `POST /graphql` | `web` (cookie session + CSRF) | 4 role internal | Skema internal penuh |
+   | `POST /graphql` | `web` (cookie session + CSRF) | 3 role internal | Skema internal penuh |
    | `POST /graphql/public` | tanpa sesi | Tamu publik | Skema publik terbatas (§8) |
 
    Skema publik **bukan** subset yang difilter per-resolver, melainkan berkas skema terpisah sehingga tidak ada field internal yang bocor lewat introspeksi.
-3. **Autentikasi berbasis cookie session (Sanctum), bukan `Authorization: Bearer`.** Frontend memakai Apollo Client dengan `credentials: 'include'`. Alur login: `POST /login` (Fortify) → password benar → **verifikasi OTP email 2 langkah** (`requestOtp` → `verifyOtp`, lihat §4) → sesi aktif → semua request GraphQL berikutnya otomatis terotentikasi. Tidak ada token yang disimpan di localStorage.
+3. **Autentikasi berbasis cookie session (Sanctum), bukan `Authorization: Bearer`.** Frontend memakai Apollo Client dengan `credentials: 'include'`. Alur login: `POST /login` (Fortify) → password benar → **verifikasi OTP email 2 langkah** (`POST /api/otp/request` → `POST /api/otp/verify`, lihat §4.1/§7) → sesi aktif → semua request GraphQL berikutnya otomatis terotentikasi. Tidak ada token yang disimpan di localStorage. Registrasi mandiri (`POST /register`) hanya menghasilkan role `REQUESTER`; akun `TECHNICIAN`/`SUPER_ADMIN` dibuat lewat master data.
 4. **Real-time bukan bagian dari kontrak GraphQL.** Chat, indikator *typing*, notifikasi, dan perubahan status disampaikan melalui **broadcasting (Laravel Reverb + Laravel Echo)**. **GraphQL subscription tidak dipakai** (keputusan D10: Reverb + Echo menangani event real-time).
 5. **Aturan error.** Setiap error GraphQL dikembalikan dengan **kode error stabil** (mis. `UNAUTHENTICATED`, `FORBIDDEN`, `VALIDATION_ERROR`, `TRANSITION_NOT_ALLOWED`, `NOT_FOUND`, `RATE_LIMITED`, `SLA_POLICY_VIOLATION`) pada extension `code`. Pesan error bersifat human-readable untuk pengguna akhir; **stack trace, nama kelas, dan isi query internal tidak pernah ikut dikirim**. Error internal dicatat ke log server.
 6. **Konvensi penamaan.**
@@ -69,19 +69,19 @@ Semua tipe di bawah dipetakan dari tabel di `docs/DATABASE.md`. Daftar ini bersi
 
 | Tipe | Field penting | Keterangan |
 | :--- | :--- | :--- |
-| `User` | `id`, `name`, `email`, `role`, `avatarUrl`, `division`, `isActive`, `createdAt` | `role: Role!` bertipe **objek lookup** (§2.3.2), bukan enum; `division: Division` bertipe objek lookup pula dan **nullable**. Data password/OTP tidak pernah diekspos. |
-| `Room` | `id`, `code`, `name`, `building`, `floor`, `isActive` | Ruang kelas/lab yang jadi lokasi tiket. |
-| `Category` | `id`, `code`, `name`, `description`, `slaPolicy`, `isActive` | Kategori tiket; terhubung ke `SlaPolicy`. |
-| `Asset` | `id`, `code`, `name`, `category`, `room`, `condition`, `serialNumber`, `purchaseDate`, `warrantyUntil`, `status` | Aset/inventaris sekolah. |
-| `AssetLog` | `id`, `asset`, `action`, `user`, `ticket`, `description`, `createdAt` | Riwayat perawatan/audit aset. |
-| `SlaPolicy` | `id`, `priority`, `responseMinutes`, `resolutionMinutes`, `workingHoursOnly`, `isActive` | Batas response/resolution per prioritas (lihat §6). |
+| `User` | `id`, `name`, `email`, `role`, `avatarUrl`, `division`, `isActive`, `createdAt` | `role: Role!` bertipe **objek lookup** (§2.3.2), bukan enum; `division: Division` bertipe objek lookup pula dan **nullable**. `isActive` diturunkan dari `deleted_at` (soft delete). Data password/OTP tidak pernah diekspos. |
+| `Room` | `id`, `code`, `name`, `building` | Ruang kelas/lab yang jadi lokasi tiket. |
+| `Category` | `id`, `slug`, `name`, `description`, `isActive` | Kategori tiket. SLA **tidak** menempel pada kategori — SLA per prioritas (§2.1 `SlaPolicy`). |
+| `Asset` | `id`, `code`, `name`, `category`, `room`, `condition`, `status`, `acquiredAt` | Aset/inventaris sekolah. |
+| `AssetLog` | `id`, `asset`, `action`, `actor`, `ticket`, `notes`, `conditionBefore`, `conditionAfter`, `createdAt` | Riwayat perawatan/audit aset. |
+| `SlaPolicy` | `id`, `priority`, `responseMinutes`, `resolutionMinutes`, `workingHoursOnly`, `isActive` | Batas response/resolution per prioritas. `workingHoursOnly` default `false` (MVP memakai kalender 24/7); disiapkan untuk kebijakan jam kerja kelak. |
 | `Ticket` | lihat §2.2 | Tipe sentral. |
-| `TicketSchedule` | `id`, `ticket`, `technician`, `startAt`, `endAt`, `notes`, `createdBy` | Jadwal kunjungan/pengerjaan teknisi. |
-| `KbmSlot` | `id`, `room`, `dayOfWeek`, `startTime`, `endTime`, `subject`, `teacher` | Jam KBM — dipakai untuk validasi bentrok jadwal. |
-| `Message` | `id`, `ticket`, `sender`, `body`, `isInternal`, `attachments`, `readAt`, `createdAt` | Satu ruang percakapan per tiket; `isInternal` = Internal Note. |
-| `Attachment` | `id`, `filename`, `mimeType`, `size`, `url`, `uploader`, `ticket`, `createdAt` | Dihasilkan oleh upload REST (§7), dirujuk via `attachmentIds`. |
-| `Notification` | `id`, `user`, `type`, `title`, `body`, `data`, `readAt`, `createdAt` | Notifikasi in-app; juga dibroadcast. |
-| `AuditLog` | `id`, `actionCode`, `actionName`, `actor`, `subjectType`, `subjectId`, `before`, `after`, `ipAddress`, `createdAt` | `actionCode` berelasi ke `AuditAction` melalui FK lookup; `actionName` menyimpan label saat peristiwa agar riwayat tetap terbaca jika label lookup berubah. Ditulis otomatis oleh backend; hanya dibaca via query. |
+| `TicketSchedule` | `id`, `ticket`, `technician`, `startAt`, `endAt`, `note`, `status` | Jadwal kunjungan/pengerjaan teknisi. |
+| `KbmSlot` | `id`, `room`, `dayOfWeek`, `startTime`, `endTime`, `label` | Jam KBM — dipakai untuk validasi bentrok jadwal. |
+| `Message` | `id`, `ticket`, `sender`, `guestName`, `guestContact`, `body`, `isInternal`, `attachments`, `readAt`, `createdAt` | Satu ruang percakapan per tiket; `isInternal` = Internal Note. |
+| `Attachment` | `id`, `originalName`, `mimeType`, `sizeBytes`, `url`, `uploader`, `ticket`, `createdAt` | Dihasilkan oleh upload REST (§7), dirujuk via `attachmentIds`. |
+| `Notification` | `id`, `user`, `type`, `typeCode`, `data`, `readAt`, `createdAt` | Notifikasi in-app; `title`/`body` diturunkan dari `data`. |
+| `AuditLog` | `id`, `actionCode`, `actionName`, `actor`, `auditableType`, `auditableId`, `changes`, `ipAddress`, `createdAt` | `actionCode` berelasi ke `AuditAction` melalui FK lookup; `changes` menyimpan diff before/after. Ditulis otomatis oleh backend; hanya dibaca via query. |
 | `DashboardStats` | `totalTickets`, `byStatus`, `byPriority`, `avgFirstResponse`, `avgResolution`, `slaCompliance`, `csatAverage`, `openByTechnician`, `trend` | Agregat untuk dashboard per role. |
 | `PaginatedTicket` | `edges { cursor, node: Ticket }`, `pageInfo`, `totalCount` | Wrapper cursor untuk daftar tiket. |
 
@@ -89,14 +89,15 @@ Semua tipe di bawah dipetakan dari tabel di `docs/DATABASE.md`. Daftar ini bersi
 
 | Kelompok | Field |
 | :--- | :--- |
-| Identitas | `id`, `ticketNumber`, `source`, `subject`, `description` |
+| Identitas | `id`, `ticketNumber`, `source`, `title`, `description` |
 | Klasifikasi | `status: TicketStatus!`, `priority: Priority!`, `category`, `room`, `asset` |
-| Penugasan | `assignedTo`, `verifiedBy`, `reporter` (User internal), `guestName`, `guestContact`, `guestIdentity` (hanya untuk tiket `source = GUEST`; tidak diekspos ke skema publik selain field yang diperlukan halaman Track) |
-| SLA | `slaResponseDueAt`, `slaResolutionDueAt`, `slaPaused`, `slaPausedReason`, `slaResponseMet`, `slaResolutionMet` |
-| Isi | `messages` (termasuk flag `isInternal`), `attachments`, `schedules`, `statusHistory` |
-| Penutupan & kualitas | `resolutionNotes`, `resolvedAt`, `closedAt`, `closedReason`, `csatRating`, `csatComment`, `csatSubmittedAt` |
+| Penugasan | `assignedTo`, `triagedBy`, `reporter` (User internal), `guestName`, `guestContact`, `guestIdentity` (hanya untuk tiket `source = GUEST`; tidak diekspos ke skema publik selain field yang diperlukan halaman Track) |
+| SLA | `slaResponseDueAt`, `slaResolutionDueAt`, `slaPaused` (diturunkan dari `slaPausedAt`), `slaPausedReason`, `slaResponseMet`, `slaResolutionMet` |
+| Isi | `messages` (termasuk flag `isInternal`), `attachments`, `schedules`, `statusHistory` (diturunkan dari `audit_logs` aksi `TICKET_STATUS_CHANGED`; tidak ada tabel baru) |
+| Penutupan & kualitas | `resolutionNotes`, `resolvedAt`, `closedAt`, `csatRating`, `csatComment`, `csatRatedAt` |
 | Waktu | `createdAt`, `updatedAt` |
 
+> **Otorisasi field SLA:** field slaResponseDueAt, slaResolutionDueAt, slaPaused, slaPausedReason, slaResponseMet, dan slaResolutionMet hanya boleh dikembalikan kepada SUPER_ADMIN dan TECHNICIAN. Resolver wajib memeriksa role di server; jangan mengandalkan penyembunyian field di UI. Untuk REQUESTER, field SLA tidak boleh mengandung nilai atau ikut dalam payload broadcast. Skema publik tidak menyediakan field SLA sama sekali. Ini mengikuti larangan kebocoran SLA pada PRD §7.
 > **Lookup, bukan enum:** `status` dan `priority` bertipe objek lookup (§2.3.2) — nilai tiket selalu dibaca/diubah lewat field `code` (UPPER_SNAKE_CASE), bukan `id` dan bukan enum GraphQL. Kelompok field lain (SLA, messages, penutupan) tidak berubah.
 
 ### 2.3 Tipe lookup
@@ -113,7 +114,7 @@ Seluruh tabel lookup diekspos sebagai **tipe GraphQL biasa** dengan field umum `
 
 | Tipe lookup | Field khusus | Isi (jumlah nilai) | Rujukan isi |
 | :--- | :--- | :---: | :--- |
-| `Role` | — | 4 | LOOKUP_REFERENCE §3.1 |
+| `Role` | — | 3 | LOOKUP_REFERENCE §3.1 |
 | `TicketStatus` | `badgeTone`, `badgeStyle`, `isTerminal`, `pauseSla` | 11 | LOOKUP_REFERENCE §3.2 |
 | `Priority` | `badgeTone` | 4 | LOOKUP_REFERENCE §3.4 |
 | `AssetCondition` | `severity` | 4 **[ASUMSI]** | LOOKUP_REFERENCE §3.5 |
@@ -124,9 +125,11 @@ Seluruh tabel lookup diekspos sebagai **tipe GraphQL biasa** dengan field umum `
 | `AssetLogAction` | — | 3 **[ASUMSI]** | LOOKUP_REFERENCE §3.10 |
 | `RejectionReason` | — | 3 **[ASUMSI]** | LOOKUP_REFERENCE §3.11 |
 | `FileType` | `extensions`, `mimeType`, `maxBytes` | 6 **[ASUMSI]** | LOOKUP_REFERENCE §3.12 |
-| TicketSource | — | 2 | LOOKUP_REFERENCE §3.13 |
-| TicketScheduleStatus | — | 3 | LOOKUP_REFERENCE §3.14 |
-| EscalationLevel | — | 3 | LOOKUP_REFERENCE §3.15 |
+| `TicketSource` | — | 2 | LOOKUP_REFERENCE §3.13 |
+| `TicketScheduleStatus` | — | 3 | LOOKUP_REFERENCE §3.14 |
+| `EscalationLevel` | — | 2 | LOOKUP_REFERENCE §3.15 |
+
+> `status_transitions` **tidak** diekspos sebagai tipe GraphQL: ia adalah tabel aturan transisi (bukan daftar pilihan dropdown). Karena itu 15 tabel lookup menghasilkan 14 tipe lookup GraphQL — angka 14 pada tabel di atas konsisten dengan `docs/LOOKUP_REFERENCE.md` §2.
 
 Contoh SDL gaya Lighthouse untuk `TicketStatus` (field lain mengikuti tabel di atas):
 
@@ -146,54 +149,54 @@ Dua konsekuensi kontrak: (a) seluruh argumen filter memakai `String` berisi `cod
 
 **Keterangan kolom:** ✅ = berhak, ❌ = tidak berhak, ⚠️ = berhak terbatas (lihat catatan).
 
-| Query | SUPER_ADMIN | SUPERVISOR | TECHNICIAN | REQUESTER | Tamu |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `me` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `tickets(search,status,priority,category,room,dateFrom,dateTo,first,after)` | ✅ | ✅ | ⚠️ | ⚠️ | ❌ |
-| `ticket(id)` | ✅ | ✅ | ⚠️ | ⚠️ | ❌ |
-| `rooms` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `categories` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `assets` | ✅ | ✅ | ✅ | ⚠️ | ❌ |
-| `assetLogs(assetId)` | ✅ | ✅ | ⚠️ | ❌ | ❌ |
-| `slaPolicies` | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `dashboardStats(range)` | ✅ | ✅ | ⚠️ | ⚠️ | ❌ |
-| `auditLogs(action,actor,dateFrom,dateTo,first,after)` | ✅ | ❌ | ❌ | ❌ | ❌ |
-| `technicianSchedules(date)` / `calendarSlots` | ✅ | ✅ | ⚠️ | ❌ | ❌ |
-| `notifications(first,after)` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `users(role,search)` | ✅ | ⚠️ | ❌ | ❌ | ❌ |
-| `roles` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `ticketStatuses` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `priorities` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `assetConditions` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `assetStatuses` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `divisions` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `notificationTypes` | ✅ | ✅ | ✅ | ✅ | ❌ |
-| `auditActions` | ✅ | ❌ | ❌ | ❌ | ❌ |
-| `assetLogActions` | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `rejectionReasons` | ✅ | ✅ | ❌ | ❌ | ❌ |
-| `fileTypes` **[ASUMSI]** | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 	icketSources, 	icketScheduleStatuses, escalationLevels | Semua role internal |
-| `guestTicket(code,contact)` — publik | — | — | — | — | ✅ |
-| `publicTicket(id/code)` — publik | — | — | — | — | ✅ |
+| Query | SUPER_ADMIN | TECHNICIAN | REQUESTER | Tamu |
+| :--- | :---: | :---: | :---: | :---: |
+| `me` | ✅ | ✅ | ✅ | ❌ |
+| `tickets(search,status,priority,category,room,dateFrom,dateTo,first,after)` | ✅ | ⚠️ | ⚠️ | ❌ |
+| `ticket(id)` | ✅ | ⚠️ | ⚠️ | ❌ |
+| `rooms` | ✅ | ✅ | ✅ | ❌ |
+| `categories` | ✅ | ✅ | ✅ | ❌ |
+| `assets` | ✅ | ✅ | ⚠️ | ❌ |
+| `assetLogs(assetId)` | ✅ | ⚠️ | ❌ | ❌ |
+| `slaPolicies` | ✅ | ❌ | ❌ | ❌ |
+| `dashboardStats(range)` | ✅ | ⚠️ | ⚠️ | ❌ |
+| `auditLogs(action,actor,dateFrom,dateTo,first,after)` | ✅ | ❌ | ❌ | ❌ |
+| `technicianSchedules(date)` / `calendarSlots` | ✅ | ⚠️ | ❌ | ❌ |
+| `notifications(first,after)` | ✅ | ✅ | ✅ | ❌ |
+| `users(role,search)` | ✅ | ❌ | ❌ | ❌ |
+| `roles` | ✅ | ✅ | ✅ | ❌ |
+| `ticketStatuses` | ✅ | ✅ | ✅ | ❌ |
+| `priorities` | ✅ | ✅ | ✅ | ❌ |
+| `assetConditions` | ✅ | ✅ | ✅ | ❌ |
+| `assetStatuses` | ✅ | ✅ | ✅ | ❌ |
+| `divisions` | ✅ | ✅ | ✅ | ❌ |
+| `notificationTypes` | ✅ | ✅ | ✅ | ❌ |
+| `auditActions` | ✅ | ❌ | ❌ | ❌ |
+| `assetLogActions` | ✅ | ✅ | ❌ | ❌ |
+| `rejectionReasons` | ✅ | ❌ | ❌ | ❌ |
+| `fileTypes` **[ASUMSI]** | ✅ | ✅ | ✅ | ✅ |
+| `ticketSources`, `ticketScheduleStatuses`, `escalationLevels` | ✅ | ✅ | ✅ | ❌ |
+| `guestTicket(code,contact)` — publik | — | — | — | ✅ |
+| `publicTicket(code,contact)` — publik | — | — | — | ✅ |
 
 ### 3.1 Penjelasan query penting
 
 - **Aturan umum argumen filter** — seluruh argumen filter yang merujuk nilai dinamis (`status`, `priority`, `role`, `action`, dsb.) bertipe **`String`** dan berisi **`code` lookup** UPPER_SNAKE_CASE; **bukan** enum GraphQL dan **bukan** `id`. Nilai yang tidak dikenal, tidak aktif (`is_active = false`), atau bukan `code` lookup yang sah → error `VALIDATION_ERROR` **[ASUMSI — alasan: konsisten dengan konvensi `code` (LOOKUP_REFERENCE §1) dan daftar kode error stabil di §1 butir 5; dikonfirmasi lewat `docs/STATUS.md` §5]**.
 - **`me`** — mengembalikan identitas & `role` pengguna yang sedang login. Menjadi dasar penentuan menu/redirect di frontend. Tanpa sesi → `UNAUTHENTICATED`.
-- **`tickets(...)`** — daftar tiket dengan filter gabungan (AND). `search` mencari di `ticketNumber`, `subject`, `description`. Mengembalikan `PaginatedTicket` (cursor).
+- **`tickets(...)`** — daftar tiket dengan filter gabungan (AND). `search` mencari di `ticketNumber`, `title`, `description`. Mengembalikan `PaginatedTicket` (cursor).
 - **`ticket(id)`** — detail satu tiket: SLA, jadwal, lampiran, dan `messages`. Field `messages` hanya menyertakan Internal Note bila pemeriksaan `isInternal` lolos (§3.2).
 - **`rooms`, `categories`** — master data untuk form filter & form pembuatan tiket; tersedia untuk semua role internal.
 - **`assets`** — daftar aset; REQUESTER hanya melihat aset yang relevan (terkait tiket miliknya) [ASUMSI — alasan: mencegah pembocoran inventaris lengkap ke seluruh staf].
 - **`assetLogs(assetId)`** — riwayat aset; teknisi terbatas pada aset yang pernah/sedang ditangani.
-- **`slaPolicies`** — konfigurasi SLA (dipakai SUPERVISOR saat menetapkan prioritas dan teknisi untuk melihat tenggat).
-- **`dashboardStats(range)`** — agregat per role: SUPER_ADMIN & SUPERVISOR melihat seluruh sekolah; TECHNICIAN hanya tiket yang ditugaskan; REQUESTER hanya tiket miliknya.
+- **`slaPolicies`** — konfigurasi SLA (khusus Super Admin; teknisi melihat tenggat dari field tiket, bukan dari kebijakan).
+- **`dashboardStats(range)`** — agregat per role: SUPER_ADMIN melihat seluruh sekolah; TECHNICIAN hanya tiket yang ditugaskan; REQUESTER hanya tiket miliknya.
 - **`auditLogs(...)`** — khusus **SUPER_ADMIN**; filter `action` (berisi `code` lookup `AuditAction`), `actor`, rentang tanggal, cursor pagination.
-- **`technicianSchedules(date)`** — jadwal teknisi per tanggal; SUPERVISOR melihat seluruh teknisi, TECHNICIAN hanya jadwalnya sendiri. `calendarSlots` mengembalikan slot terpakai + `KbmSlot` untuk mendeteksi bentrok.
+- **`technicianSchedules(date)`** — jadwal teknisi per tanggal; SUPER_ADMIN melihat seluruh teknisi, TECHNICIAN hanya jadwalnya sendiri. `calendarSlots` mengembalikan slot terpakai + `KbmSlot` untuk mendeteksi bentrok.
 - **`notifications`** — notifikasi milik pengguna login (scoped by session, bukan argumen user id).
-- **`users(role,search)`** — daftar pengguna untuk manajemen role; `role` berisi `code` lookup `Role` (aturan umum di atas); SUPERVISOR hanya dapat melihat (terbatas pada daftar teknisi) [ASUMSI], SUPER_ADMIN penuh.
+- **`users(role,search)`** — daftar pengguna untuk manajemen role; `role` berisi `code` lookup `Role` (aturan umum di atas); hanya SUPER_ADMIN.
 - **Query lookup** (`roles`, `ticketStatuses`, `priorities`, `assetConditions`, `assetStatuses`, `divisions`, `notificationTypes`, `auditActions`, `assetLogActions`, `rejectionReasons`, `fileTypes`, `ticketSources`, `ticketScheduleStatuses`, `escalationLevels`) — daftar nilai tabel lookup (§2.3.2) untuk dropdown, badge, dan guard frontend. Diambil **sekali per sesi** (saat bootstrap setelah login), **di-cache frontend** (Apollo), dan **reaktif hanya saat admin mengubah master data** — bukan dibuka ulang setiap form tampil **[ASUMSI — alasan: daftar statis per sesi, menghemat request; daftar kecil sehingga tanpa paginasi]**. Hak akses per query lihat tabel §3; konvensi `code` dan isi nilai di `docs/LOOKUP_REFERENCE.md` §5–§6.
 - **`guestTicket(code,contact)`** — publik; memverifikasi `code` + `contact` (email/telepon) dan mengembalikan **status ringkas** tiket tamu (§8).
-- **`publicTicket(id/code)`** — publik; setelah verifikasi, mengembalikan riwayat status ringkas & balasan publik untuk halaman Track [ASUMSI — dipisah dari `guestTicket` agar detail lanjutan tidak perlu kontak berulang dalam satu sesi track].
+- **`publicTicket(code,contact)`** — publik; setelah verifikasi, mengembalikan riwayat status ringkas & balasan publik untuk halaman Track [ASUMSI — dipisah dari `guestTicket` agar detail lanjutan tidak perlu kontak berulang dalam satu sesi track].
 
 ### 3.2 Scoping per role (aturan wajib)
 
@@ -201,8 +204,7 @@ Dua konsekuensi kontrak: (a) seluruh argumen filter memakai `String` berisi `cod
 | :--- | :--- |
 | `REQUESTER` | Hanya tiket yang ia laporkan (`reporter = me`) atau milik identitas tamu yang ia kuasai. |
 | `TECHNICIAN` | Hanya tiket yang ditugaskan kepadanya (`assignedTo = me`) **atau** berstatus terbuka yang masuk antrean divisinya [ASUMSI — alasan: teknisi perlu melihat antrean sebelum assign; dapat dibatasi hanya `assignedTo` bila PRD menetapkan begitu]. |
-| `SUPERVISOR` | Seluruh tiket, termasuk antrean triase dan tiket yang di-escalate kepadanya. |
-| `SUPER_ADMIN` | Seluruh tiket + seluruh audit log + seluruh pengguna. |
+| `SUPER_ADMIN` | Seluruh tiket + seluruh audit log + seluruh pengguna, termasuk antrean triase dan tiket `ESCALATED`. |
 | Tamu | Bukan lewat skema internal sama sekali; hanya `guestTicket` / `publicTicket` (§8). |
 
 Pelanggaran scoping dikembalikan sebagai `NOT_FOUND` (bukan `FORBIDDEN`) untuk menghindari konfirmasi keberadaan data [ASUMSI — alasan: praktik keamanan standar untuk IDOR].
@@ -215,24 +217,35 @@ Kolom **Status** menunjukkan transisi lifecycle yang dipicu (rujuk matriks di `d
 
 **Input bertipe `String` berisi `code` lookup.** Nilai dinamis (status, prioritas, role) bukan lagi enum GraphQL melainkan tabel lookup (§2.3.2), sehingga seluruh input yang merujuk nilai tersebut memakai `String` berisi `code` UPPER_SNAKE_CASE. Backend memvalidasi keberadaan baris **dan** `is_active = true` sebelum transisi dijalankan; nilai tak dikenal/tidak aktif → `VALIDATION_ERROR` (aturan umum §3.1) **[ASUMSI — alasan: satu aturan validasi untuk semua input lookup]**. Rincian per operasi ada di kolom Keterangan.
 
-### 4.1 Auth / OTP
+### 4.1 Auth / OTP (REST, bukan GraphQL)
 
-| Signature | Role | Catatan |
-| :--- | :--- | :--- |
-| `requestOtp(email: String!): OtpChallenge` | Publik (belum sesi) | Mengirim kode OTP 6 digit (5 menit, maks 5 percobaan, cooldown resend 60 detik, kode di-hash) ke email. Rate limit per IP. |
-| `verifyOtp(email: String!, code: String!): Me` | Publik (belum sesi) | Berhasil → sesi aktif (cookie), kembalikan `me`. Gagal → counter percobaan. |
+Autentikasi **tidak** menjadi mutation GraphQL. Semua langkah memakai endpoint REST (Fortify + controller OTP kustom) karena membutuhkan perilaku HTTP non-JSON (cookie sesi, redirect verifikasi email, rate limit per IP):
 
-**[ASUMSI]** OTP dipakai sebagai langkah kedua **setelah** password benar (bukan pengganti password), sesuai kanonikal: *password → kode OTP → sesi*. **[ASUMSI]** Kedua langkah tersedia sebagai mutation GraphQL; bila ternyata dipilih jalur REST (sebagaimana `POST /login`), keduanya pindah ke `POST /api/otp/*` dan bagian ini direvisi — konsistensi dipilih di §1. Login/logout password tetap REST (Fortify, §7).
+| Endpoint | Method | Role | Catatan |
+| :--- | :--- | :--- | :--- |
+| `/register` | POST | Publik | Registrasi mandiri; selalu menghasilkan role `REQUESTER`. |
+| `/login` | POST | Publik | Langkah 1: verifikasi password (Fortify). |
+| `/api/otp/request` | POST | Publik (setelah password) | Kirim kode OTP 6 digit (5 menit, maks 5 percobaan, cooldown resend 60 detik, hashed) ke email. |
+| `/api/otp/verify` | POST | Publik (setelah password) | Langkah 2: cocokkan kode → sesi cookie Sanctum aktif; kembalikan `me`. |
+| `/logout` | POST | Sesi internal | Mengakhiri sesi. |
+| `/forgot-password` | POST | Publik | Kirim tautan reset password. |
+| `/reset-password` | POST | Publik | Token reset sekali pakai + kedaluwarsa. |
+| `/email/verify/{id}/{hash}` | GET | Sesi internal | Verifikasi email (link bertanda tangan). |
+| `/email/verification-notification` | POST | Sesi internal | Kirim ulang tautan verifikasi. |
+
+**[ASUMSI]** OTP dipakai sebagai langkah kedua **setelah** password benar (bukan pengganti password), sesuai kanonikal: *password → kode OTP → sesi*. Login/logout/register/reset/verifikasi email tetap REST (Fortify + controller), sehingga tidak ada mutation auth di skema GraphQL.
+
+**Gerbang verifikasi email:** pengguna boleh login, tetapi **belum boleh membuat tiket** sampai email terverifikasi (ditegakkan di policy `createTicket`, bukan hanya UI).
 
 ### 4.2 Master data — `SUPER_ADMIN`
 
 | Signature | Role | Catatan |
 | :--- | :--- | :--- |
 | `createRoom(input: CreateRoomInput!)` / `updateRoom(id, input)` / `deleteRoom(id)` | SUPER_ADMIN | `deleteRoom` bersifat soft-delete bila masih dirujuk tiket. |
-| `createCategory(input)` / `updateCategory(id, input)` | SUPER_ADMIN | Ikut mengatur `slaPolicy` kategori. |
+| `createCategory(input)` / `updateCategory(id, input)` | SUPER_ADMIN | Master data kategori (tanpa SLA; SLA menempel pada prioritas). |
 | `createAsset(input)` / `updateAsset(id, input)` | SUPER_ADMIN | Menulis `AssetLog` otomatis. |
 | `updateSlaPolicy(id, input)` | SUPER_ADMIN | Mengubah response/resolution target; tiket aktif memakai snapshot [ASUMSI]. |
-| `createUser(input)` / `updateUserRole(userId: ID!, roleCode: String!)` | SUPER_ADMIN | Manajemen role 4 tingkat; `roleCode` berisi `code` lookup `Role` (mis. `SUPERVISOR`), divalidasi ada & `is_active` → selain itu `VALIDATION_ERROR`. `updateUserRole` mencatat `AuditLog`. |
+| `createUser(input)` / `updateUserRole(userId: ID!, roleCode: String!)` | SUPER_ADMIN | Manajemen role 3 tingkat; `roleCode` berisi `code` lookup `Role` (mis. `TECHNICIAN`), divalidasi ada & `is_active` → selain itu `VALIDATION_ERROR`. Registrasi publik hanya menghasilkan `REQUESTER`; `TECHNICIAN`/`SUPER_ADMIN` hanya lewat mutation ini. `updateUserRole` mencatat `AuditLog`. |
 
 ### 4.3 Tiket — `REQUESTER`
 
@@ -243,43 +256,43 @@ Kolom **Status** menunjukkan transisi lifecycle yang dipicu (rujuk matriks di `d
 
 Submit tamu **tidak** memakai mutation ini — lihat §7 (`POST /api/public/tickets`) [ASUMSI].
 
-### 4.4 Triase & penugasan — `SUPERVISOR`
+### 4.4 Triase & penugasan — `SUPER_ADMIN`
 
 | Signature | Role | Status asal → tujuan |
 | :--- | :--- | :--- |
-| `verifyTicket(ticketId: ID!): Ticket` | SUPERVISOR, SUPER_ADMIN | `PENDING_VERIFICATION` → `OPEN` |
-| `rejectTicketAsSpam(ticketId: ID!, reason: String!): Ticket` | SUPERVISOR, SUPER_ADMIN | `PENDING_VERIFICATION` → `REJECTED_SPAM` (alasan wajib). |
-| `assignTicket(ticketId: ID!, technicianId: ID!): Ticket` | SUPERVISOR, SUPER_ADMIN | `OPEN` → `ASSIGNED` |
-| `reassignTicket(ticketId: ID!, technicianId: ID!, reason: String!): Ticket` | SUPERVISOR, SUPER_ADMIN | `ASSIGNED`/`IN_PROGRESS` → `ASSIGNED` (audit wajib) |
-| `setPriority(ticketId: ID!, priority: String!): Ticket` | SUPERVISOR, SUPER_ADMIN | `priority` berisi `code` lookup `Priority` (mis. `CRITICAL`), divalidasi ada & `is_active`; menghitung ulang `slaResponseDueAt`/`slaResolutionDueAt` |
-| `scheduleTicket(ticketId: ID!, startAt: DateTime!, endAt: DateTime!): Ticket` | SUPERVISOR, SUPER_ADMIN, TECHNICIAN | `ASSIGNED` → `SCHEDULED`. **Beda dengan** `createTicketSchedule` (§4.7): ini memicu transisi status; yang itu hanya menambah baris jadwal. |
+| `verifyTicket(ticketId: ID!): Ticket` | SUPER_ADMIN | `PENDING_VERIFICATION` → `OPEN` |
+| `rejectTicketAsSpam(ticketId: ID!, reason: String!): Ticket` | SUPER_ADMIN | `PENDING_VERIFICATION` → `REJECTED_SPAM` (alasan wajib). |
+| `assignTicket(ticketId: ID!, technicianId: ID!): Ticket` | SUPER_ADMIN | `OPEN` → `ASSIGNED` |
+| `reassignTicket(ticketId: ID!, technicianId: ID!, reason: String!): Ticket` | SUPER_ADMIN | `ASSIGNED`/`IN_PROGRESS` → `ASSIGNED` (audit wajib; bila asal `IN_PROGRESS`, status dipertahankan `IN_PROGRESS` dan hanya teknisi yang diganti) |
+| `setPriority(ticketId: ID!, priority: String!): Ticket` | SUPER_ADMIN | `priority` berisi `code` lookup `Priority` (mis. `CRITICAL`), divalidasi ada & `is_active`; menghitung ulang `slaResponseDueAt`/`slaResolutionDueAt` |
+| `scheduleTicket(ticketId: ID!, startAt: DateTime!, endAt: DateTime!): Ticket` | SUPER_ADMIN, TECHNICIAN | `ASSIGNED` → `SCHEDULED`. **Beda dengan** `createTicketSchedule` (§4.7): ini memicu transisi status; yang itu hanya menambah baris jadwal. |
 
 ### 4.5 Eksekusi — `TECHNICIAN`
 
 | Signature | Role | Status asal → tujuan |
 | :--- | :--- | :--- |
-| `startWork(ticketId: ID!): Ticket` | TECHNICIAN (tertugasi), SUPERVISOR | `ASSIGNED`/`SCHEDULED` → `IN_PROGRESS` |
+| `startWork(ticketId: ID!): Ticket` | TECHNICIAN (tertugasi) | `ASSIGNED`/`SCHEDULED` → `IN_PROGRESS` |
 | `pauseTicket(ticketId: ID!, reason: String!): Ticket` | TECHNICIAN (tertugasi) | `IN_PROGRESS` → `PENDING` (**SLA pause**) |
-| `resumeTicket(ticketId: ID!): Ticket` | TECHNICIAN (tertugasi), SUPERVISOR | `PENDING` → `IN_PROGRESS` (**SLA resume**) |
-| `escalateTicket(ticketId: ID!, level: String!, reason: String!): Ticket` | TECHNICIAN (L1), SUPERVISOR (L2) | `level` berisi `code` lookup `EscalationLevel` (`L1`/`L2`); tiket yang belum dieskalasi memakai `NONE`. |
-| `resolveTicket(ticketId: ID!, resolutionNotes: String!): Ticket` | TECHNICIAN (tertugasi), SUPERVISOR | `IN_PROGRESS` → `RESOLVED` |
-| `reopenTicket(ticketId: ID!, reason: String!): Ticket` | REQUESTER (pemilik), SUPERVISOR, SUPER_ADMIN | `RESOLVED`/`CLOSED` → `REOPENED` |
-| `closeTicket(ticketId: ID!): Ticket` | SUPERVISOR, SUPER_ADMIN | `RESOLVED`/`REOPENED` → `CLOSED`. Auto-close 72 jam setelah `RESOLVED` dijalankan **job sistem**, bukan mutation manual. |
+| `resumeTicket(ticketId: ID!): Ticket` | TECHNICIAN (tertugasi) | `PENDING` → `IN_PROGRESS` (**SLA resume**) |
+| `escalateTicket(ticketId: ID!, reason: String!): Ticket` | TECHNICIAN (tertugasi) | `IN_PROGRESS` → `ESCALATED` (satu level, `L1` → Super Admin). |
+| `resolveTicket(ticketId: ID!, resolutionNotes: String!): Ticket` | TECHNICIAN (tertugasi), SUPER_ADMIN | `IN_PROGRESS`/`ESCALATED` → `RESOLVED` (catatan penyelesaian wajib). |
+| `reopenTicket(ticketId: ID!, reason: String!): Ticket` | REQUESTER (pemilik), SUPER_ADMIN | `RESOLVED`/`CLOSED` → `REOPENED` (alasan wajib). |
+| `closeTicket(ticketId: ID!): Ticket` | SUPER_ADMIN | `RESOLVED` → `CLOSED`. Auto-close 72 jam setelah `RESOLVED` dijalankan **job sistem**, bukan mutation manual. |
 
 ### 4.6 Chat & internal note — partisipan tiket
 
 | Signature | Role | Catatan |
 | :--- | :--- | :--- |
-| `sendMessage(ticketId: ID!, body: String!, attachmentIds: [ID!], isInternal: Boolean = false): Message` | REQUESTER, TECHNICIAN, SUPERVISOR, SUPER_ADMIN (wajib partisipan tiket) | `isInternal: true` **hanya** TECHNICIAN & SUPERVISOR [ASUMSI]; ke REQUESTER/tamu `isInternal` selalu dipaksa `false`/ditolak. Maks 5 file/pesan, total ≤50 MB/tiket. |
+| `sendMessage(ticketId: ID!, body: String!, attachmentIds: [ID!], isInternal: Boolean = false): Message` | REQUESTER, TECHNICIAN, SUPER_ADMIN (wajib partisipan tiket) | `isInternal: true` **hanya** TECHNICIAN & SUPER_ADMIN [ASUMSI]; ke REQUESTER/tamu `isInternal` selalu dipaksa `false`/ditolak. Maks 5 file/pesan, total ≤50 MB/tiket. |
 | `markTicketMessagesRead(ticketId: ID!): Ticket` | partisipan tiket | Menandai pesan masuk terbaca; memicu event `MessagesRead`. |
 
 ### 4.7 Moderasi tamu & jadwal
 
 | Signature | Role | Catatan |
 | :--- | :--- | :--- |
-| `replyToGuest(ticketId: ID!, body: String!): Message` | SUPERVISOR, SUPER_ADMIN | Balasan resmi ke tamu; pesan selalu publik (`isInternal = false`). Verifikasi/penolakan tamu ditangani `verifyTicket`/`rejectTicketAsSpam` (§4.4). |
-| `createTicketSchedule(ticketId, technicianId, startAt, endAt, notes)` | SUPERVISOR, SUPER_ADMIN | Validasi: tidak boleh bentrok dengan `TicketSchedule` teknisi lain **dan** dengan `KbmSlot` ruangan pada rentang tersebut. |
-| `updateTicketSchedule(id, input)` / `deleteTicketSchedule(id)` | SUPERVISOR, SUPER_ADMIN (pembuat) | Validasi bentrok yang sama saat `update`. |
+| `replyToGuest(ticketId: ID!, body: String!): Message` | SUPER_ADMIN | Balasan resmi ke tamu; pesan selalu publik (`isInternal = false`). Verifikasi/penolakan tamu ditangani `verifyTicket`/`rejectTicketAsSpam` (§4.4). |
+| `createTicketSchedule(ticketId, technicianId, startAt, endAt, note)` | SUPER_ADMIN, TECHNICIAN (jadwal sendiri) | Validasi: tidak boleh bentrok dengan `TicketSchedule` teknisi lain **dan** dengan `KbmSlot` ruangan pada rentang tersebut. |
+| `updateTicketSchedule(id, input)` / `deleteTicketSchedule(id)` | SUPER_ADMIN, TECHNICIAN (pembuat) | Validasi bentrok yang sama saat `update`. |
 
 ### 4.8 CSAT, notifikasi, audit
 
@@ -290,7 +303,7 @@ Submit tamu **tidak** memakai mutation ini — lihat §7 (`POST /api/public/tick
 | `markAllNotificationsAsRead()` | semua role internal | |
 | *(tidak ada mutation audit)* | — | **Audit trail ditulis otomatis oleh backend** pada mutation sensitif (assign, priority, role change, resolve, close); dibaca hanya lewat `auditLogs` (SUPER_ADMIN). |
 
-**Jumlah mutation kontrak: 36** (2 auth/OTP, 10 master data, 2 tiket requester, 6 triase, 7 eksekusi, 2 chat, 1 moderasi tamu, 3 jadwal, 1 CSAT, 2 notifikasi, 0 audit manual).
+**Jumlah mutation kontrak: 34** (0 auth/OTP karena auth memakai REST §4.1, 10 master data, 2 tiket requester, 6 triase, 7 eksekusi, 2 chat, 1 moderasi tamu, 3 jadwal, 1 CSAT, 2 notifikasi, 0 audit manual).
 
 ---
 
@@ -300,11 +313,11 @@ Transport: **Laravel Reverb** + **Laravel Echo** di frontend. Channel ditentukan
 
 | Event | Channel | Penerima | Payload ringkas |
 | :--- | :--- | :--- | :--- |
-| `MessageCreated` | `ticket.{id}` | Partisipan tiket (requester/teknisi/supervisor) | `messageId`, `ticketId`, `sender{id,name,role}`, `body`, `attachments`, `isInternal`, `createdAt` |
+| `MessageCreated` | `ticket.{id}` | Partisipan tiket (requester/teknisi/super admin) | `messageId`, `ticketId`, `sender{id,name,role}`, `body`, `attachments`, `isInternal`, `createdAt` |
 | `MessageTyping` | `ticket.{id}` | Partisipan tiket | `ticketId`, `user{id,name}`, `isTyping`. **[ASUMSI]** *whisper* client-side (Echo `.whisper()`), tidak disimpan di server |
-| `TicketStatusChanged` | `ticket.{id}` | Partisipan tiket | `ticketId`, `from`, `to`, `actor{id,name,role}`, `reason`, `slaPaused`, `changedAt` |
+| `TicketStatusChanged` | `ticket.{id}` | Partisipan tiket | `ticketId`, `from`, `to`, `actor{id,name,role}`, `reason`, `changedAt` |
 | `TicketAssigned` | `ticket.{id}` + `App.Models.User.{id}` | Partisipan tiket & teknisi yang ditugasi | `ticketId`, `technician{id,name}`, `assignedBy` |
-| `TicketSlaWarning` | `ticket.{id}` | supervisor, teknisi tertugasi | `ticketId`, `type` (`RESPONSE_BREACH_SOON`/`RESOLUTION_BREACH_SOON`/`BREACHED`), `dueAt`, `minutesLeft` |
+| `TicketSlaWarning` | `App.Models.User.{id}` | Super Admin | `ticketId`, `type` (`RESPONSE_BREACH_SOON`/`RESOLUTION_BREACH_SOON`/`BREACHED`), `dueAt`, `minutesLeft` |
 | `NotificationCreated` | `App.Models.User.{id}` | Hanya pemilik user | `notificationId`, `type`, `title`, `body`, `data`, `createdAt` |
 | `MessagesRead` | `ticket.{id}` | Partisipan tiket | `ticketId`, `readerId`, `lastReadAt` |
 
@@ -353,7 +366,7 @@ sequenceDiagram
 **Ukuran body & validasi input:**
 
 - Body GraphQL maksimum **1 MB** per request [ASUMSI] — binary tidak pernah masuk GraphQL (§7).
-- `sendMessage.body` maks 4000 karakter; `createTicket.subject` maks 200; `description` maks 5000 [ASUMSI].
+- `sendMessage.body` maks 4000 karakter; `createTicket.title` maks 200; `description` maks 5000 [ASUMSI].
 - Semua input tervalidasi sebelum resolver (Lighthouse `@validator`/rules); kegagalan → `VALIDATION_ERROR` dengan daftar field–pesan.
 - `attachmentIds` divalidasi: harus milik pengirim, bertipe file diizinkan, dan belum terpakai melebihi kuota tiket (≤5 file/pesan, ≤3 file/submit tamu, ≤50 MB/tiket).
 
@@ -389,13 +402,18 @@ Nilai **per tipe** pada tabel di atas (ekstensi, `max_bytes`) kini bersumber dar
 
 | Endpoint | Method | Otorisasi | Fungsi |
 | :--- | :--- | :--- | :--- |
+| `/register` | POST | Publik + rate limit | Registrasi mandiri → role `REQUESTER`. |
 | `/login` | POST | Publik | Login Fortify (password) — langkah pertama OTP. |
+| `/api/otp/request` | POST | Publik (setelah password) | Kirim kode OTP ke email. |
+| `/api/otp/verify` | POST | Publik (setelah password) | Verifikasi OTP → sesi aktif. |
 | `/logout` | POST | Sesi internal | Mengakhiri sesi. |
+| `/forgot-password` / `/reset-password` | POST | Publik | Reset password (token sekali pakai). |
+| `/email/verify/{id}/{hash}` | GET | Sesi internal | Verifikasi email. |
+| `/email/verification-notification` | POST | Sesi internal | Kirim ulang tautan verifikasi. |
 | `/sanctum/csrf-cookie` | GET | Publik | Mendapatkan cookie CSRF sebelum request pertama. |
-| `/api/attachments` | POST | Sesi internal **atau** sesi track tamu [ASUMSI] | Upload multipart, mengembalikan `attachmentId`/URL. |
+| `/api/attachments` | POST | Sesi internal | Upload multipart, mengembalikan `attachmentId`/URL. Unggahan tamu dikirim sebagai multipart di `POST /api/public/tickets`. |
 | `/api/tickets/{id}/export-pdf` | GET | Sesi internal, sesuai scoping role | Ekspor PDF via `barryvdh/laravel-dompdf`. **PDF tidak pernah lewat GraphQL** — responsnya `application/pdf`, bukan JSON. |
-| `/api/public/tickets` | POST | Publik + rate limit + honeypot | Submit tiket tamu. **[ASUMSI]** dipilih jalur REST (bukan mutation GraphQL); alasan: alami untuk multipart (lampiran) dan rate-limit per IP, serta konsisten dengan pemisahan jalur publik. Alternatif mutation `createGuestTicket` tetap terbuka sebagai pertanyaan terbuka (§10). |
-| `/api/public/tickets/{code}` | GET | Publik + verifikasi kontak | Track cepat; **alternatif** dari query GraphQL `guestTicket` — salah satu dipakai dan dikunci agar tidak dobel [ASUMSI]. |
+| `/api/public/tickets` | POST | Publik + rate limit + honeypot | Submit tiket tamu (multipart). **Dipilih jalur REST** (bukan mutation GraphQL); alasan: alami untuk multipart (lampiran) dan rate-limit per IP, serta konsisten dengan pemisahan jalur publik. Pelacakan tamu tetap lewat GraphQL publik `guestTicket`/`publicTicket` (§8). |
 
 ---
 
@@ -407,22 +425,22 @@ Endpoint `POST /graphql/public` memakai **berkas skema terpisah** sehingga tidak
 
 | Operasi | Jenis | Fungsi |
 | :--- | :--- | :--- |
-| `submitGuestTicket(input: GuestTicketInput!)` | Mutation | Submit tiket tamu (nama, kontak, kategori, ruang, deskripsi, maks 3 lampiran). **[ASUMSI]** bila jalur REST (§7) yang dikunci, operasi ini gugur dan hanya REST yang dipakai. |
 | `guestTicket(code: String!, contact: String!)` | Query | Verifikasi kode tiket + kontak; status ringkas (status, prioritas, ticketNumber, estimatedResponseAt, riwayat status terakhir). |
-| `publicTicket(id/code)` | Query | Detail lanjutan halaman Track: balasan publik teknisi, riwayat status, lampiran yang boleh diunduh publik [ASUMSI]. |
+| `publicTicket(code: String!, contact: String!)` | Query | Detail lanjutan halaman Track: balasan publik teknisi, riwayat status, lampiran yang boleh diunduh publik [ASUMSI]. |
 | `replyToGuestTicket(code, contact, body)` | Mutation | Balasan singkat tamu ke tiketnya (memicu moderasi) [ASUMSI]. |
 | `publicCategories` | Query | Daftar kategori untuk form submit tamu (nama saja). [ASUMSI] |
-| `fileTypes` | Query | Daftar tipe file yang diizinkan beserta `extensions`, `mimeType`, dan `maxBytes` per tipe — dipakai form tamu untuk menampilkan batas ukuran sebelum upload **[ASUMSI — A31, rujuk LOOKUP_REFERENCE §6]**. |
-| 	icketSources, 	icketScheduleStatuses, escalationLevels | Semua role internal |
+| `fileTypes` | Query | Daftar tipe file yang diizinkan beserta `extensions`, `mimeType`, dan `maxBytes` per tipe — dipakai form tamu untuk menampilkan batas ukuran sebelum upload **[ASUMSI — A30, rujuk LOOKUP_REFERENCE §6]**. |
+
+> Submit tiket tamu **tidak** ada di skema publik: ia memakai REST `POST /api/public/tickets` (§7) karena membawa multipart. Skema publik hanya untuk pelacakan dan balasan.
 
 **Larangan di `/graphql/public` (tidak ada sama sekali):**
 
 - Field **SLA** (`slaResponseDueAt`, `slaResolutionDueAt`, `slaPaused`, kebijakan SLA).
 - **Internal Note** / pesan dengan `isInternal = true`.
-- Data internal pengguna: `users`, `auditLogs`, `dashboardStats`, daftar teknisi/supervisor.
+- Data internal pengguna: `users`, `auditLogs`, `dashboardStats`, daftar teknisi/Super Admin.
 - **Daftar tiket umum** (`tickets` tanpa kode+kontak) — tidak ada cara menyapu seluruh tiket.
 - Query apa pun pada `rooms` lengkap, `assets`, `assetLogs`, `slaPolicies`, `notifications`.
-- **`fileTypes` dikecualikan dari larangan di atas** — ia hanya membaca **metadata statis** tipe file (ekstensi, MIME, batas ukuran) tanpa data tenant dan tanpa identitas apa pun **[ASUMSI — A31]**; karenanya tetap konsisten dengan daftar larangan ini.
+- **`fileTypes` dikecualikan dari larangan di atas** — ia hanya membaca **metadata statis** tipe file (ekstensi, MIME, batas ukuran) tanpa data tenant dan tanpa identitas apa pun **[ASUMSI — A30]**; karenanya tetap konsisten dengan daftar larangan ini.
 
 **Proteksi:** rate limit ketat (§6), depth kecil, complexity rendah, tanpa introspeksi di produksi [ASUMSI], semua query publik wajib pasangan `code + contact` yang cocok, dan submit tamu memakai honeypot + kuota per identitas.
 
@@ -471,13 +489,13 @@ flowchart LR
 Hal-hal yang **belum ditetapkan** dan perlu keputusan sebelum SDL final:
 
 1. **Format penamaan mutation final** — apakah `startWork`/`pauseTicket` (verba, seperti di §4) atau pola `updateTicketStatus(ticketId, action)` yang seragam? Kontrak §4 memakai verba eksplisit agar transisi terbaca di PRD.
-2. **REST vs GraphQL untuk OTP & submit tamu** — §7 memilih REST untuk submit tamu dan §4 memilih mutation untuk OTP; keduanya ditandai `[ASUMSI]` dan wajib dipastikan satu jalur yang konsisten.
+2. **REST vs GraphQL untuk OTP & submit tamu** — ✅ **Terjawab 2026-12-05:** OTP memakai REST (`/api/otp/*`) dan submit tamu memakai REST (`POST /api/public/tickets`); GraphQL publik hanya untuk pelacakan/balasan.
 3. **Real-time:** ditetapkan memakai Reverb + Echo; GraphQL subscription tidak digunakan (keputusan D10 di `docs/STATUS.md`).
 4. **Batasan angka** — depth/complexity/rate limit/ukuran file (§6, §7) masih default `[ASUMSI]` dan perlu kalibrasi lewat pengujian beban.
 5. **Scoping antrean teknisi** — apakah `TECHNICIAN` boleh melihat seluruh tiket terbuka divisinya atau hanya `assignedTo = me` (§3.2).
 6. **Status pembatalan pemohon** — `cancelTicket` memakai `CLOSED` (matriks PRD #22). Jika kelak ingin dibedakan dari auto-close, perlu kolom/alasan khusus — bukan status baru.
 7. **Preset code generator** — nama preset Vue/Apollo pasti dan konfigurasi naming (§9).
-8. **`publicTicket` vs `guestTicket`** — apakah keduanya operasi terpisah atau satu operasi dengan dua mode (§3.1, §8).
+8. **`publicTicket` vs `guestTicket`** — ✅ **Terjawab 2026-12-05:** dua operasi terpisah; keduanya menerima `code + contact` (verifikasi ringan) agar tidak menerima `id` sembarang.
 9. **Snapshot SLA** — apakah perubahan `updateSlaPolicy` menghitung ulang tiket aktif atau hanya tiket baru (§4.2).
 
-> **Catatan lookup:** keputusan konvensi `code`/tabel lookup (D10 dan A29–A31) dirujuk di `docs/LOOKUP_REFERENCE.md` §8; daftar `[ASUMSI]` terkonsolidasi di `docs/STATUS.md` §4.2 dan pertanyaan yang masih terbuka di §5.
+> **Catatan lookup:** keputusan konvensi `code`/tabel lookup (D10 dan A28–A30) dirujuk di `docs/LOOKUP_REFERENCE.md` §8; daftar `[ASUMSI]` terkonsolidasi di `docs/STATUS.md` §4.2 dan pertanyaan yang masih terbuka di §5.
