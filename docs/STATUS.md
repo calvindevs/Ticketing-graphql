@@ -182,7 +182,7 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 | Field | Nilai |
 | :--- | :--- |
 | **Agent terakhir** | Codex — penyelarasan dokumentasi v2.1 dan audit tahapan MVP, RBAC, serta privasi SLA (2026-12-05) |
-| **Sesi berakhir** | 2026-12-05 — pembaruan dokumentasi v2.1 disiapkan; perubahan kode tidak disentuh |
+| **Sesi berakhir** | 2026-12-05 — pembaruan dokumentasi v2.1 sudah dikomit; perubahan kode tidak disentuh |
 | **Branch** | docs/enterprise-spec-v2 (belum di-merge ke main) |
 | **Tindakan terakhir** | Memperjelas demo berurutan per sub-inkremen auth, membedakan pemeriksaan sesi 1A dari RBAC per fitur 1E, menegaskan field SLA hanya untuk Super Admin/Technician, serta mencatat status kode yang belum diaudit. |
 | **Pekerjaan belum selesai / tak ter-commit** | Perubahan kode yang sudah ada di backend/graphql/schema.graphql, backend/app/Graphql/, dan backend/graphql/ tetap di luar perubahan dokumentasi ini dan tidak disentuh. |
