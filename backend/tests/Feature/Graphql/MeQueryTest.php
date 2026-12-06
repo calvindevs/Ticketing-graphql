@@ -3,6 +3,7 @@
 namespace Tests\Feature\Graphql;
 
 use App\Models\User;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -11,13 +12,20 @@ class MeQueryTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
     public function test_authenticated_user_can_query_me(): void
     {
         $user = User::factory()->create([
             'name' => 'admin',
             'email' => 'admin@email.com',
             'password' => Hash::make('password'),
-            'role' => 'admin',
+            'role_code' => 'SUPER_ADMIN',
         ]);
 
         $this->post('/login', [
@@ -29,17 +37,22 @@ class MeQueryTest extends TestCase
             'query' => '
                 query {
                     me {
-                        id 
-                        name 
-                        email 
-                        role
+                        id
+                        name
+                        email
+                        role {
+                            code
+                            name
+                        }
+                        isActive
                     }
                 }',
         ]);
-        $response->dump();
+
         $response->assertStatus(200)
             ->assertJsonPath('data.me.email', 'admin@email.com')
-            ->assertJsonPath('data.me.role', 'admin')
+            ->assertJsonPath('data.me.role.code', 'SUPER_ADMIN')
+            ->assertJsonPath('data.me.isActive', true)
             ->assertJsonMissingPath('errors');
         $this->assertAuthenticatedAs($user);
     }
@@ -47,7 +60,7 @@ class MeQueryTest extends TestCase
     public function test_guest_cannot_query_me(): void
     {
         $response = $this->postJson('/graphql', [
-            'query' => '{ me { id email role } }',
+            'query' => '{ me { id email role { code } } }',
         ]);
 
         $response->assertStatus(200)

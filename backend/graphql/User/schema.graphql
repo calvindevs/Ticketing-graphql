@@ -1,0 +1,43 @@
+type Role {
+    id: ID!
+    code: String!
+    name: String!
+    description: String
+    sortOrder: Int! @rename(attribute: "sort_order")
+    isActive: Boolean! @rename(attribute: "is_active")
+}
+
+type Division {
+    id: ID!
+    code: String!
+    name: String!
+    description: String
+    sortOrder: Int! @rename(attribute: "sort_order")
+    isActive: Boolean! @rename(attribute: "is_active")
+}
+
+type User {
+    id: ID!
+    name: String!
+    email: String!
+
+    "Role internal: SUPER_ADMIN, TECHNICIAN, atau REQUESTER."
+    role: Role!
+
+    "Divisi/unit kerja (nullable)."
+    division: Division
+
+    avatarUrl: String @rename(attribute: "avatar_url")
+    emailVerifiedAt: DateTime @rename(attribute: "email_verified_at")
+
+    "Turunan dari deleted_at (soft delete)."
+    isActive: Boolean!
+
+    createdAt: DateTime! @rename(attribute: "created_at")
+    updatedAt: DateTime! @rename(attribute: "updated_at")
+}
+
+extend type Query {
+    "Identitas pengguna yang sedang login."
+    me: User @guard(with: ["web"]) @auth
+}

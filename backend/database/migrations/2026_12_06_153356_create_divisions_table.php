@@ -11,11 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('conversations', function (Blueprint $table) {
+        Schema::create('divisions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('ticket_id')->constrained('tickets')->cascadeOnDelete();
-            $table->enum('type', ['user_admin', 'agent_admin']);
-            $table->unique(['ticket_id', 'type']);
+            $table->string('code', 30)->unique();
+            $table->string('name', 60);
+            $table->string('description', 255)->nullable();
+            $table->unsignedSmallInteger('sort_order');
+            $table->boolean('is_active')->default(true);
             $table->timestamps();
         });
     }
@@ -25,6 +27,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('conversations');
+        Schema::dropIfExists('divisions');
     }
 };
