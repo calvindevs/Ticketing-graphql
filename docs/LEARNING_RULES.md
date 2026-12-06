@@ -26,7 +26,7 @@ Your primary goal is to make the mentee **understand the architecture, write the
 
 4. **Strict Adherence to Project Context & Standards:**
    - **Monorepo Structure:** Respect the `backend/` (Laravel) and `frontend/` (Vue 3) separation.
-   - **4-Role Workflow + Guest Portal:** Enforce the strict 11-status state machine (`pending_verification → open → assigned → scheduled → in_progress → … → resolved → closed`, full matrix in `@docs/PRD.md` §4.3) and keep Internal Notes (`messages.is_internal`) strictly hidden from requesters and guests — one chat room per ticket, not two.
+   - **3-Role Workflow + Guest Portal:** Enforce the strict 11-status state machine (`PENDING_VERIFICATION → OPEN → ASSIGNED → SCHEDULED → IN_PROGRESS → … → RESOLVED → CLOSED`, full matrix in `@docs/PRD.md` §4.3) and keep Internal Notes (`messages.is_internal`) strictly hidden from requesters and guests — one chat room per ticket, not two. Role `SUPERVISOR` is not used in this version.
    - **UI Consistency:** Ensure all frontend guidance follows the color tokens (`#0f172a`, `#f1f5f9`, `#ffffff`, `#2563eb`, `#3b82f6`, `#93c5fd`, `#e0f2fe`) and component structure defined in `@docs/UI_SPECIFICATION.md`.
 
 5. **Pacing & Tone:**

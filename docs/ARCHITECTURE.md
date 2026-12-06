@@ -11,9 +11,9 @@
 > | `docs/API_SPEC.md` | Kontrak GraphQL detail (query/mutation/field) |
 > | `docs/ROADMAP.md` | Jadwal inkremen, keputusan arsitektur binding (§0) |
 > | `docs/UI_SPECIFICATION.md` | Design token & layout (sumber tunggal warna/ukuran) |
-> | `docs/STATUS.md` | Kondisi kode terkini, keputusan terbuka |
+> | `docs/STATUS.md` | Kondisi kode terkini, keputusan final & asumsi |
 >
-> Penanda **[ASUMSI]** menandai default keputusan yang belum ditetapkan pengguna, disertai alasan singkat dalam kurung.
+> Penanda **[ASUMSI]** menandai default teknis yang dapat dikalibrasi, disertai alasan singkat dalam kurung; **seluruh asumsi produk A1–A30 sudah dikonfirmasi pengguna 2026-12-06** (`docs/STATUS.md` §4.2).
 
 ---
 
@@ -94,7 +94,7 @@ flowchart LR
 2. **Daftar tiket bukan lewat REST** — filter, sorting, dan pagination tiket hanya lewat GraphQL agar kontrak tipe tetap satu sumber.
 3. **WebSocket bukan sumber data** — event hanya memicu refetch lewat GraphQL; UI tidak pernah "membaca state" dari payload WebSocket.
 4. **Upload lampiran bukan lewat GraphQL** — multipart/form-data ke REST; hasilkan URL yang kemudian dipakai sebagai field di mutation GraphQL.
-5. **Submit tiket tamu lewat REST** (`POST /api/public/tickets`) **[ASUMSI]** — alami untuk multipart (lampiran) + rate limit per IP; *pelacakan* tamu tetap lewat GraphQL publik (`guestTicket`/`publicTicket`). Alternatif mutation `createPublicTicket` tetap terbuka sebagai Pertanyaan Terbuka (§12.2 / `docs/STATUS.md` §5).
+5. **Submit tiket tamu lewat REST** (`POST /api/public/tickets`) — diputuskan 2026-12-05; alami untuk multipart (lampiran) + rate limit per IP. *Pelacakan* tamu tetap lewat GraphQL publik (`guestTicket`/`publicTicket`); tidak ada mutation `createPublicTicket`.
 
 ---
 
@@ -185,7 +185,7 @@ sequenceDiagram
     alt kode sesuai
         B->>DB: buat sesi cookie Sanctum (guard web)
         B-->>V: sukses → redirect per role
-        V->>V: redirect dashboard: super_admin / supervisor /<br/>technician / requester
+        V->>V: redirect dashboard: super_admin / technician / requester
     else kode salah / kadaluarsa
         B-->>V: 422 + sisa percobaan / cooldown
     end
@@ -193,8 +193,9 @@ sequenceDiagram
 
 **Catatan limit:**
 
-- Kode **6 digit angka**, berlaku **5 menit**, **maksimal 5 percobaan**, **cooldown resend 60 detik**, disimpan **hashed**, dikirim lewat **queue** — seluruh konfigurasi ini **[ASUMSI]** (belum ditetapkan pengguna).
+- Kode **6 digit angka**, berlaku **5 menit**, **maksimal 5 percobaan**, **cooldown resend 60 detik**, disimpan **hashed**, dikirim lewat **queue** — dikonfirmasi pengguna 2026-12-06 (A6).
 - Sesi memakai **cookie/session Sanctum mode SPA** (keputusan 2026-11-24), bukan token bearer.
+- **Verifikasi email adalah gerbang terpisah dari OTP login.** Pengguna boleh menyelesaikan login (password → OTP) meski email belum terverifikasi, tetapi policy `createTicket` menolak pembuatan tiket sampai tautan verifikasi email diklik. Karena OTP dikirim ke email, urutan pembangunan menempatkan verifikasi email **sebelum** OTP (`docs/ROADMAP.md` Inkremen 1C–1D).
 
 ---
 
@@ -250,14 +251,14 @@ sequenceDiagram
     participant API as /graphql/public
     participant RL as Rate Limiter & Honeypot
     participant BE as Backend (Queue Worker)
-    actor S as Supervisor / Super Admin
+    actor S as Super Admin
     participant DB as MySQL
 
     G->>P: isi form tiket publik (kategori, deskripsi, lampiran)
     P->>R: POST /api/public/tickets (multipart, tanpa sesi)
     R->>RL: cek rate limit per IP + honeypot
     Note over RL: 3 submit/jam dan 15/hari per IP<br/>1 tiket aktif per kategori per 24 jam per identitas siswa<br/>max 3 lampiran [ASUMSI]
-    RL->>DB: insert tickets status pending_verification<br/>+ kode tiket unik (disimpan hashed)
+    RL->>DB: insert tickets status PENDING_VERIFICATION<br/>+ kode tiket unik (disimpan hashed)
     DB-->>R: ticket id + kode tiket (plaintext sekali)
     R-->>P: Receipt: tampilkan kode tiket untuk disimpan
     G->>P: halaman Track: isi kode tiket + kontak
@@ -271,9 +272,9 @@ sequenceDiagram
     loop Moderasi
         S->>DB: review tiket masuk
         alt ditandai spam
-            S->>DB: status → rejected_spam
+            S->>DB: status → REJECTED_SPAM
         else diverifikasi
-            S->>DB: status → open (triase)
+            S->>DB: status → OPEN (triase)
         end
     end
 ```
@@ -283,7 +284,7 @@ sequenceDiagram
 - Submit internal (requester) maupun submit publik (tamu) sama-sama masuk `PENDING_VERIFICATION`.
 - **Kode tiket unik** disimpan **hashed**; plaintext hanya ditampilkan sekali di halaman Receipt (dan bisa dikirim ulang via email/WhatsApp — di luar scope dokumen ini).
 - Halaman Track **tanpa sesi**: akses dibuka hanya dengan kombinasi kode tiket + kontak yang cocok.
-- Moderasi oleh `SUPERVISOR`/`SUPER_ADMIN`: `PENDING_VERIFICATION` → `OPEN` (verifikasi) atau `REJECTED_SPAM` (tolak).
+- Moderasi oleh `SUPER_ADMIN`: `PENDING_VERIFICATION` → `OPEN` (verifikasi) atau `REJECTED_SPAM` (tolak). Role `SUPERVISOR` tidak dipakai pada versi ini.
 
 ---
 
@@ -323,7 +324,7 @@ Setiap permukaan adalah **pertahanan terpisah**; keberhasilan cek di satu permuk
 
 - `@guard(with: ["web"])` untuk query/mutation yang butuh sesi.
 - `@can` / `@policy` untuk cek aksi per-objek (mis. `@can(action: "update", model: "Ticket")`).
-- Rule bisnis (role `SUPER_ADMIN`, `SUPERVISOR`, `TECHNICIAN`, `REQUESTER`) diekspresikan di **Laravel Policy**, bukan di resolver.
+- Rule bisnis (role `SUPER_ADMIN`, `TECHNICIAN`, `REQUESTER`) diekspresikan di **Laravel Policy**, bukan di resolver.
 
 ### 8.2 Permukaan 2 — WebSocket (`routes/channels.php`)
 
@@ -432,12 +433,14 @@ Sumber tunggal: **`docs/UI_SPECIFICATION.md`** — tabel ini hanya ringkasan kon
 4. **PDF hanya lewat REST** — tidak pernah lewat GraphQL.
 5. **Dokumen `docs/` sinkron dengan kode** — setiap perubahan perilaku memperbarui dokumen terkait di *commit* yang sama.
 
-### 12.2 Keputusan terbuka (dirujuk ke `docs/STATUS.md`)
+### 12.2 Keputusan yang Sudah Final (rujuk `docs/STATUS.md`)
 
-- Apakah tabel `conversations` dan `ticket_milestones` **resmi dihapus** dari desain baru (chat 1 ruang per tiket; milestone tidak disebut di spesifikasi baru)?
-- Endpoint submit tamu: REST `POST /api/public/tickets` (default saat ini, **[ASUMSI]**) vs mutation GraphQL `createPublicTicket` — konfirmasi di `docs/STATUS.md` §5 no. 3.
-- Driver queue jangka panjang: **database vs Redis** (database dipakai dulu sebagai default sederhana).
-- Rencana retensi `audit_logs` (durasi & cara pangkasan).
-- Default storage lampiran adalah disk lokal privat; S3-compatible dapat dipertimbangkan bila kapasitas berubah (lihat DATABASE §2.11 dan STATUS A26).
+- Tabel `conversations` **dihapus** (chat 1 ruang per tiket); `ticket_milestones` **tidak dimigrasikan** pada versi ini dan datanya diarsipkan (`docs/DATABASE.md` §7 Q2).
+- Endpoint submit tamu **diputuskan** memakai REST `POST /api/public/tickets` (2026-12-05); tidak ada mutation GraphQL `createPublicTicket`.
+- Driver queue: **`database`** (D19); Redis = future work.
+- Retensi `audit_logs`: arsip baris **> 1 tahun** (D19).
+- Storage lampiran: **disk lokal privat + signed URL** (D19); S3-compatible = future work.
+- SLA: angka default D18, kalender **24/7** (`working_hours_only = false`), auto-close 72 jam.
+- `SlaCountdown` **tidak** ditampilkan ke `REQUESTER` (D24); `fileTypes` tersedia di skema publik.
 
-> **Catatan:** penanda **[ASUMSI]** beserta alasan singkatnya terdapat pada bagian: 4 (parameter OTP), 5 (polling tamu 60 detik & notifikasi queue), 6 (rate limit form tamu), 7 (limit depth/complexity/rate limit publik), 10.1 (retensi audit log), 10.2 (limit depth/complexity, upload multipart), 10.3 (driver queue database, single server Reverb), dan sebaran lain yang menandai default teknis sebelum keputusan resmi pengguna.
+> **Catatan:** penanda **[ASUMSI]** yang tersisa menandai default teknis yang dapat dikalibrasi (parameter OTP, polling tamu, rate limit, depth/complexity, dsb.); **seluruh asumsi produk A1–A30 sudah dikonfirmasi pengguna 2026-12-06**.

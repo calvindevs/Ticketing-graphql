@@ -19,9 +19,9 @@ Keputusan berikut sudah final. Jika dokumen/kode lain bertentangan, ikuti keputu
 | Real-time | **Laravel Reverb + Echo**, channel privat **`ticket.{id}`** | GraphQL untuk query/mutation; Reverb + Echo untuk event real-time, tanpa GraphQL subscription |
 | Library PDF | **`barryvdh/laravel-dompdf`** | Keputusan 2026-11-24 |
 | Tailwind | Terpasang di **`frontend/`**, bukan `backend/` | Keputusan 2026-11-24 |
-| Queue/Worker | Driver **`database`** [ASUMSI] | Cukup untuk satu server tanpa biaya infra; Redis = future work |
+| Queue/Worker | Driver **`database`** (D19) | Cukup untuk satu server tanpa biaya infra; Redis = future work |
 | Akses tamu | **Endpoint terpisah** `/graphql/public` + rate limit + depth/complexity ketat | Isolasi total dari sistem internal |
-| Upload lampiran | **Endpoint REST terpisah** `POST /api/attachments` [ASUMSI] | Validasi MIME/ukuran lebih jelas daripada multipart GraphQL |
+| Upload lampiran | **Endpoint REST terpisah** `POST /api/attachments` (A11) | Validasi MIME/ukuran lebih jelas daripada multipart GraphQL |
 | Kontrak | `docs/PRD.md` adalah sumber kebenaran aturan bisnis; `docs/API_SPEC.md` sumber kontrak GraphQL | Nama operasi tidak boleh menyimpang |
 
 ---
@@ -66,17 +66,16 @@ Metode ini dipilih dan dipertanggungjawabkan untuk laporan PKL karena:
 
 | Minggu | Fase | Akumulasi jam |
 | :--- | :--- | ---: |
-| 1 | Persiapan (15 jam) + Inkremen 1 (20 jam) | 35 |
-| 2 | Inkremen 1 (25 jam) → **Inkremen 1 selesai** | 80 |
-| 3 | Inkremen 2 (35 jam) | 115 |
-| 4 | Inkremen 2 (10 jam) → **selesai** + Inkremen 3 (25 jam) | 160 |
-| 5 | Inkremen 3 (20 jam) → **selesai** + Inkremen 4 (15 jam) | 195 |
-| 6 | Inkremen 4 (30 jam) → **selesai** | 225 |
-| 7 | Inkremen 5 (30 jam) + mulai laporan | 255 |
-| 8 | Laporan (45 jam) → selesai | 305 → akumulasi fase; lihat catatan |
-| *(sisa ±3 minggu kalender)* | **Buffer**: UAT ulang, perbaikan, finalisasi laporan | — |
+| 1 | Persiapan (15 jam) + Inkremen 1A–1B (20 jam) | 35 |
+| 2 | Inkremen 1C–1E (25 jam) → **Inkremen 1 selesai** + Inkremen 2 (10 jam) | 70 |
+| 3 | Inkremen 2 (35 jam) | 105 |
+| 4 | Inkremen 2 selesai (10 jam) + Inkremen 3 (25 jam) | 140 |
+| 5 | Inkremen 3 selesai (20 jam) + Inkremen 4 (15 jam) | 175 |
+| 6 | Inkremen 4 selesai (30 jam) + Inkremen 5 (5 jam) | 210 |
+| 7 | Inkremen 5 selesai (25 jam) + mulai laporan (10 jam) | 245 |
+| 8 | Laporan (40 jam) → selesai | 275 (sisa 5 jam = buffer) |
 
-> Catatan: akumulasi jam minggu 7–8 sudah termasuk alokasi laporan (50 jam); angka 305 adalah total 275 jam + penyebaran kerja lintas fase. **Setiap akhir inkremen, 1–2 jam dipakai menulis catatan laporan** (bahan bab perencanaan/pengujian) agar laporan tidak menumpuk di akhir.
+> Catatan: total 8 minggu × 35 jam = 280 jam; alokasi sah 275 jam menyisakan **5 jam buffer** pada minggu 8. Angka akumulasi di atas sudah menjumlah persis 275 (225 jam development + 50 jam laporan/buffer), bukan 305. **Setiap akhir inkremen, 1–2 jam dipakai menulis catatan laporan** (bahan bab perencanaan/pengujian) agar laporan tidak menumpuk di akhir.
 
 ```mermaid
 gantt
@@ -102,34 +101,46 @@ gantt
 
 Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishing**, **rencana pengujian (UAT)**, **estimasi durasi**, dan **Definition of Done (DoD) terukur**.
 
-### Inkremen 1 — Fondasi, Auth & Master Data (45 jam · 9 hari · Minggu 1–2)
+### Inkremen 1 — Fondasi, Auth Bertahap & Master Data (45 jam · 9 hari · Minggu 1–2)
 
-**Tujuan:** sistem dapat dijalankan, 4 role dapat login dengan OTP, master data sekolah siap dipakai sebagai fondasi tiket.
+**Tujuan:** sistem dapat dijalankan, 3 role dapat login dengan OTP, master data sekolah siap dipakai sebagai fondasi tiket. Auth dibangun **bertahap** dalam sub-inkremen 1A–1E agar setiap langkah dapat didemokan dan diuji sendiri.
+
+**Sub-inkremen auth (total 45 jam)**
+
+| Sub | Cakupan | Jam | Definition of Done ringkas |
+| :--- | :--- | ---: | :--- |
+| **1A** | Konfigurasi production-like (Laravel 12 + Lighthouse + Reverb + MySQL + queue `database`), skeleton Vue 3, pipeline GraphQL Code Generator, register/login/logout, sesi cookie, `me`, route guard 3 role | 8 | Register publik → `REQUESTER`; login/logout; unauthorized ditolak; password hashed |
+| **1B** | Forgot/reset password | 4 | Token reset sekali pakai + kedaluwarsa + rate limit |
+| **1C** | Verifikasi email (link bertanda tangan) | 4 | User belum verifikasi boleh login tetapi **tidak boleh membuat tiket** |
+| **1D** | OTP email sebagai langkah kedua login | 8 | 6 digit, 5 menit, maks 5 percobaan, cooldown 60 detik, hashed, via queue |
+| **1E** | Skema 30 tabel + seeder lookup + CRUD master data + RBAC 3 role | 21 | `migrate:fresh --seed` bersih; CRUD Ruangan/Kategori/Aset/Pengguna/SLA; otorisasi per role |
 
 **Cakupan modul**
 
-* Konfigurasi production-like: Laravel 12 + Lighthouse + Reverb + MySQL + queue worker `database`.
-* Skema database seluruh 30 tabel (`docs/DATABASE.md` §2) = 15 inti + 15 lookup + seeder realistis (pengguna 4 role, ruangan, kategori, aset, kebijakan SLA).
+* Skema database seluruh 30 tabel (`docs/DATABASE.md` §2) = 15 inti + 15 lookup + seeder realistis (pengguna 3 role, ruangan, kategori, aset, kebijakan SLA).
 * **15 tabel lookup + seeder idempotent**: `roles`, `ticket_statuses` + `status_transitions`, `priorities`, `asset_conditions`, `asset_statuses`, `divisions`, `notification_types`, `audit_actions`, `asset_log_actions`, `rejection_reasons`, `file_types`, `ticket_sources`, `ticket_schedule_statuses`, dan `escalation_levels` — kanonikal di `docs/LOOKUP_REFERENCE.md` §2–§3; konvensi `code` UPPER_SNAKE_CASE. Porsi ini diserap dari alokasi master data yang sudah ada, **tanpa menambah jam Inkremen 1** **[ASUMSI — bila ternyata melebihi, geser dari buffer Inkremen 1; lihat LOOKUP_REFERENCE §7]**.
-* Autentikasi: Fortify + Sanctum cookie/session + **OTP email** (parameter §5.1 PRD), guard route Vue per role.
+* Autentikasi bertahap 1A–1E: Fortify + Sanctum cookie/session + verifikasi email + **OTP email** (parameter §5.1 PRD), guard route Vue per role.
 * Master data: CRUD Ruangan, Kategori, Aset (super admin), Pengguna & Role, Kebijakan SLA.
 * Skeleton aplikasi Vue 3: layout sidebar/header sesuai token warna, halaman kosong per role.
 * Pipeline **GraphQL Code Generator** (schema → tipe TS → Apollo).
 
 **Aspek optimasi/polishing:** composite index sejak migrasi awal; format error GraphQL konsisten; skeleton loading & empty state; secret/OTP tidak pernah log plaintext.
 
-**Rencana UAT:** login ke-4 role dengan OTP benar; uji gagal (kode salah 5×, kedaluwarsa, cooldown); uji pembatasan role (teknisi membuka master data → ditolak); CRUD master data senilai nyata.
+**Rencana UAT:** login ke-3 role dengan OTP benar; uji gagal (kode salah 5×, kedaluwarsa, cooldown); uji gerbang verifikasi email (belum verifikasi → createTicket ditolak); uji pembatasan role (teknisi membuka master data → ditolak); CRUD master data senilai nyata.
 
 **Definition of Done (terukur)**
 
 1. `php artisan migrate:fresh --seed` selesai tanpa error di MySQL (30 tabel: 15 inti + 15 lookup).
-2. 4 role login sukses (password + OTP) dan 4 skenario penolakan OTP terbukti.
-3. CRUD Ruangan/Kategori/Aset/Pengguna/SLA berfungsi dan tercatat di audit-ready payload.
-4. Uji otorisasi lintas role (min. 6 kasus) lolos.
-5. `graphql-codegen` menghasilkan tipe TypeScript tanpa error pada build.
-6. Demo luring: login → dashboard tiap role → kelola master data.
-7. Seeder lookup idempotent: `php artisan migrate --seed` boleh dijalankan ulang tanpa duplikat, dan seluruh 15 tabel lookup terisi sesuai `docs/LOOKUP_REFERENCE.md` §3 (nilai `code` UPPER_SNAKE_CASE).
-8. Query daftar lookup tersedia dan terproteksi sesuai `docs/API_SPEC.md` §3 (mis. `auditActions` hanya untuk super admin).
+2. 3 role login sukses (password + OTP) dan 3 skenario penolakan OTP terbukti.
+3. Register publik menghasilkan `REQUESTER`; akun `TECHNICIAN`/`SUPER_ADMIN` hanya dibuat Super Admin.
+4. Forgot/reset password berfungsi dengan token sekali pakai.
+5. Verifikasi email menegakkan gerbang `createTicket` di policy, bukan hanya UI.
+6. CRUD Ruangan/Kategori/Aset/Pengguna/SLA berfungsi dan tercatat di audit-ready payload.
+7. Uji otorisasi lintas role (min. 6 kasus) lolos.
+8. `graphql-codegen` menghasilkan tipe TypeScript tanpa error pada build.
+9. Demo luring: login → dashboard tiap role → kelola master data.
+10. Seeder lookup idempotent: `php artisan migrate --seed` boleh dijalankan ulang tanpa duplikat, dan seluruh 15 tabel lookup terisi sesuai `docs/LOOKUP_REFERENCE.md` §3 (nilai `code` UPPER_SNAKE_CASE).
+11. Query daftar lookup tersedia dan terproteksi sesuai `docs/API_SPEC.md` §3 (mis. `auditActions` hanya untuk super admin).
 
 ---
 
@@ -140,8 +151,8 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 **Cakupan modul**
 
 * **State machine 11 status** server-enforced: aturan transisi **dibaca dari tabel `status_transitions`** (bukan enum hardcoded), divalidasi di server — rujuk `docs/PRD.md` §4.3.2 & `docs/LOOKUP_REFERENCE.md` §3.3 — + feature test seluruh transisi legal, penolakan transisi ilegal (≥10 kasus), dan syarat `requires_reason`/`requires_assignee`.
-* Alur inti: requester membuat tiket (pilihan ruangan & aset) → supervisor verifikasi/triase → assign/reassign → teknisi mulai/tahan/selesai → CSAT-ready.
-* **Prioritas 4 level** (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`) + tabel `sla_policies` + countdown SLA, pause di `PENDING`, alert overdue (scheduler).
+* Alur inti: requester membuat tiket (pilihan ruangan & aset) → Super Admin verifikasi/triase → assign/reassign → teknisi mulai/tahan/selesai → CSAT-ready.
+* **Prioritas 4 level** (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`) + tabel `sla_policies` + countdown SLA, pause di `PENDING`/`PENDING_VERIFICATION`, alert overdue (scheduler).
 * **Chat per tiket** `ticket.{id}`: pesan, lampiran (upload REST), Internal Note `is_internal`, typing indicator, read receipts.
 * **Optimasi GraphQL:** query depth/complexity limit, pagination cursor untuk chat/daftar tiket, directive `@with`/batch loader anti N+1.
 
@@ -154,7 +165,7 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 1. Seluruh 11 status terwujud dan seluruh baris matriks §4.3.2 terbukti lolos/tolak lewat test otomatis atas tabel `status_transitions` (≥10 transisi ilegal gagal, termasuk transisi yang melanggar syarat `requires_reason`/`requires_assignee`).
 2. Dua browser saling menerima pesan chat **< 1 detik tanpa reload**.
 3. Inspeksi payload channel/pesan oleh akun requester: **0 Internal Note** dan **0 field SLA internal**.
-4. Countdown SLA akurat per prioritas dan terbukti pause saat status `PENDING`.
+4. Countdown SLA akurat per prioritas dan terbukti pause saat status `PENDING`/`PENDING_VERIFICATION`.
 5. Depth/complexity limit aktif: query melebihi batas ditolak dengan error jelas.
 6. Demo penuh alur tiket inti lintas 3 role.
 
@@ -193,7 +204,7 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 
 **Cakupan modul**
 
-* **3 layar portal tamu**: Form Pengaduan Publik → Halaman Bukti & Kode Tiket → Halaman Lacak Status (`docs/PRD.md` §4.2, `docs/UI_SPECIFICATION.md` §3E).
+* **3 layar portal tamu**: Form Pengaduan Publik → Halaman Bukti & Kode Tiket → Halaman Lacak Status (`docs/PRD.md` §4.2, `docs/UI_SPECIFICATION.md` §3D).
 * Kode tiket unik **hashed** + verifikasi kode & kontak pada halaman Track.
 * **Endpoint publik terpisah** (`/graphql/public`) + **rate limiting** (3/jam & 15/hari per IP) + honeypot + depth/complexity ketat.
 * **Alur moderasi**: antrean `PENDING_VERIFICATION` → Verifikasi (→ `OPEN`) / Tolak spam (→ `REJECTED_SPAM`) + pemulihan oleh super admin.
@@ -242,9 +253,13 @@ Setiap inkremen berisi: **tujuan**, **cakupan modul**, **aspek optimasi/polishin
 
 **Urutan pertahankan** (diurutkan nilai terhadap tenggat):
 
-1. **MVP wajib (Inkremen 1–3):** auth + OTP, master data, state machine server, SLA, chat per tiket dengan isolasi Internal Note.
+MVP adalah target bertahap, bukan satu paket yang harus selesai sebelum sistem dapat didemokan. Di Inkremen 1, selesaikan dan demo tiap sub-inkremen secara berurutan: 1A menjadi irisan auth pertama yang berjalan (register/login/logout); setelah itu lanjutkan 1B reset password, 1C verifikasi email, dan 1D OTP. 1E melengkapi master data dan otorisasi per fitur. Baru setelah fondasi tersebut, lanjutkan fungsi tiket di Inkremen 2 dan operasi pendukung di Inkremen 3.
+
+1. **MVP inti (Inkremen 1–3):** auth bertahap, master data, state machine server, SLA, dan chat per tiket dengan isolasi Internal Note. Tahapan 1A–1E tetap memiliki demo dan DoD masing-masing; keberhasilan 1A tidak menunggu fitur 1B–1E.
 2. **Target (Inkremen 4):** Public Guest Portal + moderasi — ciri utama studi kasus.
 3. **Tambahan (Inkremen 5):** browser push, hardening, pemrosesan halus.
+
+**Batas otorisasi per tahap:** 1A wajib melindungi sesi dan endpoint privat serta menolak pengguna tanpa sesi; route guard hanya membantu navigasi dan bukan pengganti pemeriksaan server. Kebijakan akses server untuk tiap aksi/fitur dan CRUD master data diselesaikan di 1E sebelum operasi tersebut tersedia.
 
 **Urutan fitur yang dipotong lebih dahulu** bila jadwal makin mepet (dari yang paling aman dipotong):
 
