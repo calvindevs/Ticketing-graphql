@@ -3,17 +3,17 @@
 > **Tujuan:** menjawab "kita di mana, langkah berikutnya apa?" dalam waktu kurang dari satu menit.
 > **Aturan agent:** baca file ini *sebelum* mulai kerja. Perbarui dalam **commit yang sama** dengan perubahan yang mengubah kondisi di bawah.
 > **Handoff:** sebelum berhenti, tulis ulang **§7 Session Handoff** — itu cara agent berikutnya (OpenCode atau Antigravity) melanjutkan.
-> **Terakhir diperbarui:** 2026-12-05
+> **Terakhir diperbarui:** 2026-12-06
 
 ---
 
 ## 1. Fase Saat Ini
 
-Spesifikasi sistem enterprise **v2.1** (3 role internal, auth bertahap 1A–1E, eskalasi satu level) **selesai diselaraskan** pada branch `docs/enterprise-spec-v2`. Posisi: **dokumentasi v2.1 siap di-PR.** Implementasi v2.1 belum dinyatakan selesai; working tree memuat perubahan kode GraphQL yang belum di-commit dan belum diaudit kesesuaiannya dengan spesifikasi. Jangan menyimpulkan status implementasi dari keberadaan berkas saja.
+Spesifikasi sistem enterprise **v2.1** (3 role internal, auth bertahap 1A–1E, eskalasi satu level) **selesai diselaraskan dan seluruh keputusan terbuka sudah dikonfirmasi pengguna (2026-12-06)** pada branch `docs/enterprise-spec-v2`. Posisi: **dokumentasi v2.1 siap di-PR.** Implementasi v2.1 belum dinyatakan selesai; working tree memuat perubahan kode GraphQL yang belum di-commit dan belum diaudit kesesuaiannya dengan spesifikasi. Jangan menyimpulkan status implementasi dari keberadaan berkas saja.
 
 | Fase | Cakupan | Status |
 | :--- | :--- | :--- |
-| **Spesifikasi v2.1** | PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPECIFICATION, LOOKUP_REFERENCE, STATUS | ✅ Diselaraskan (2026-12-05) |
+| **Spesifikasi v2.1** | PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPECIFICATION, LOOKUP_REFERENCE, STATUS | ✅ Diselaraskan & dikonfirmasi (2026-12-06) |
 | **Persiapan (15 jam)** | Lingkungan, pipeline codegen, pemahaman skema | ⚪ Belum dimulai |
 | **Increment 1A–1E (45 jam)** | Auth bertahap (register/login → reset → verifikasi email → OTP) + master data + RBAC 3 role | ⚪ Belum dimulai |
 | **Increment 2–5** | Inti tiket/SLA/chat → jadwal/audit → portal tamu → polishing | ⚪ Belum dimulai |
@@ -80,7 +80,7 @@ Semua di bawah ini **ada di dokumen v2 tetapi belum terverifikasi implementasiny
 
 ---
 
-## 4. Keputusan & Pertanyaan Terbuka
+## 4. Keputusan & Asumsi
 
 ### 4.1 Keputusan yang Sudah Final (jangan dibuka lagi)
 
@@ -106,10 +106,18 @@ Semua di bawah ini **ada di dokumen v2 tetapi belum terverifikasi implementasiny
 | D14 | **Registrasi publik terbuka** untuk email apa pun (tanpa allowlist domain) dan selalu menghasilkan `REQUESTER`; akun `TECHNICIAN`/`SUPER_ADMIN` hanya dibuat Super Admin. | ✅ 2026-12-05 |
 | D15 | **Requester tidak memilih prioritas**; default `MEDIUM`, ditetapkan Super Admin saat triase (`setPriority`). | ✅ 2026-12-05 |
 | D16 | **Submit tamu hanya REST** (`POST /api/public/tickets`); pelacakan via GraphQL `guestTicket`/`publicTicket`; `statusHistory` diturunkan dari `audit_logs` aksi `TICKET_STATUS_CHANGED` (tanpa tabel baru). | ✅ 2026-12-05 |
+| D17 | **`PENDING` memakai catatan teks bebas**, tanpa enum sub-alasan; alasan tetap tercatat di audit log. | ✅ 2026-12-06 |
+| D18 | **SLA final**: LOW 8j/3h, MEDIUM 4j/2h, HIGH 2j/1h, CRITICAL 30m/4j; kalender **24/7** (`working_hours_only = false`); auto-close **72 jam**. | ✅ 2026-12-06 |
+| D19 | **Infrastruktur**: lampiran di disk **lokal privat + signed URL**; queue `database` (Redis = future work); arsip `audit_logs` >1 tahun; pembersihan `otp_tokens`/`tracking_*` masuk scope scheduler. | ✅ 2026-12-06 |
+| D20 | **Pesan tamu** disimpan `sender_id = NULL` + `guest_name`/`guest_contact`; tamu **tanpa** baris `users`. | ✅ 2026-12-06 |
+| D21 | **Divisi user satu kolom** (`division_code`); tidak ada `tech_division` terpisah. | ✅ 2026-12-06 |
+| D22 | **`ticket_number` `TK-YYYYMM-NNN` restart bulanan**; nomor dibuat saat submit tamu (sebelum verifikasi). | ✅ 2026-12-06 |
+| D23 | **Kontrak API**: mutation memakai verba (`startWork`, `pauseTicket`); antrean teknisi hanya `assignedTo = me`; `cancelTicket` memakai `CLOSED` + alasan wajib; perubahan SLA hanya untuk tiket baru (snapshot); codegen preset default Vue/Apollo. | ✅ 2026-12-06 |
+| D24 | **`SlaCountdown` tidak ditampilkan ke `REQUESTER`** (hanya Super Admin/Technician); **`fileTypes` tersedia di skema publik**. | ✅ 2026-12-06 |
 
-### 4.2 Daftar `[ASUMSI]` (Default yang Saya Usulkan — Silakan Tinjau)
+### 4.2 Daftar `[ASUMSI]` (Terkonfirmasi 2026-12-06)
 
-Semua asumsi di bawah **belum dikonfirmasi pengguna** kecuali yang ditandai ✅; ubah saja nilainya dan saya selaraskan seluruh dokumen.
+Semua asumsi di bawah **dikonfirmasi pengguna pada 2026-12-06** dan menjadi keputusan final (lihat D17–D24). Ubah hanya bila kebijakan sekolah berubah; nilai teknis masih boleh dikalibrasi lewat pengujian tanpa mengubah keputusan produk.
 
 | # | Topik | Asumsi | Alasan singkat |
 | :--: | :--- | :--- | :--- |
@@ -146,25 +154,25 @@ Semua asumsi di bawah **belum dikonfirmasi pengguna** kecuali yang ditandai ✅;
 
 ---
 
-## 5. Pertanyaan Terbuka (Belum Saya Karang Jawabannya)
+## 5. Pertanyaan Terbuka (Semua Sudah Terjawab)
 
 1. **Modul Milestone** — ✅ **Terjawab 2026-12-05:** `ticket_milestones` **tidak dimigrasikan** pada versi ini; data lama diarsipkan (`docs/DATABASE.md` §7 Q2).
 2. **Peran penyelesaian tiket** — ✅ **Terjawab:** teknisi menyelesaikan tiket `IN_PROGRESS`; `TECHNICIAN`/`SUPER_ADMIN` dapat menyelesaikan tiket `ESCALATED` (PRD §4.3.2).
 3. **Endpoint submit & lacak tamu** — ✅ **Terjawab 2026-12-05 (D16):** submit lewat REST `POST /api/public/tickets`; lacak lewat GraphQL publik `guestTicket`/`publicTicket`; tidak ada mutation `createPublicTicket`.
 4. **Komunikasi di halaman Track** — ✅ **Terjawab 2026-12-05:** tamu boleh membalas, **maksimal 5 balasan per tiket** (masuk tabel `messages` dengan identitas tamu); proteksi dilakukan di server.
-5. **Status `PENDING`** — diasumsikan "menunggu pihak ketiga/komponen/pelapor". Apakah perlu sub-alasan wajib (mis. `reason` enum) untuk pelaporan SLA?
-6. **Parameter SLA & auto-close** (A1–A5, A13) — apakah angka di atas sesuai kebijakan sekolah, atau ada pembagian shift kerja yang mempengaruhi "jam kerja"? Default MVP memakai kalender 24/7 dengan `working_hours_only = false`.
-7. **Batas upload** (A10) & **storage** (A26) — apakah perlu S3/MinIO mengingat kuota hosting sekolah?
+5. **Status `PENDING`** — ✅ **Terjawab 2026-12-06 (D17):** cukup catatan teks bebas; tidak perlu enum sub-alasan.
+6. **Parameter SLA & auto-close** (A1–A5, A13) — ✅ **Terjawab 2026-12-06 (D18):** angka default disetujui; kalender **24/7** (`working_hours_only = false`); auto-close 72 jam.
+7. **Batas upload** (A10) & **storage** (A26) — ✅ **Terjawab 2026-12-06 (D19):** tetap disk lokal privat + signed URL; S3/MinIO = future work.
 8. **OTP vs password** — ✅ **Terjawab 2026-12-05 (D13):** login = password **+** OTP (dua langkah); OTP tidak menggantikan password.
 9. **Multi-role akun** — ✅ **Terjawab 2026-12-05:** satu role per akun; role disimpan di `users.role_code`.
-10. **Driver queue jangka panjang** — tetap `database` atau pindah Redis saat beban naik?
-11. **Query publik fileTypes** — apakah portal tamu perlu membaca metadata tipe/ukuran file dari GraphQL publik? (Default: ya — A30.)
+10. **Driver queue jangka panjang** — ✅ **Terjawab 2026-12-06 (D19):** tetap `database`; Redis = future work.
+11. **Query publik `fileTypes`** — ✅ **Terjawab 2026-12-06 (D24):** ya, `fileTypes` tersedia di `/graphql/public`.
 
 ---
 
 ## 6. Aksi Berikutnya (Terurut)
 
-- [ ] **A0** — Review asumsi yang belum diputuskan dan Pertanyaan Terbuka §5; konfirmasi/koreksi sebelum implementasi fitur terkait.
+- [x] **A0** — ✅ 2026-12-06: seluruh asumsi A1–A30 dan Pertanyaan Terbuka §5 dikonfirmasi pengguna (D17–D24).
 - [x] **A1** — Susun ulang seluruh dokumentasi v2 (PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPEC, STATUS) + arsipkan 5 file lama.
 - [ ] **A2** — (Persiapan, 15 jam) Sejajarkan kode existing dengan skema v2: cabang branch `fix/...` untuk migrasi tabel baru, ganti enum `role`, dan rapikan schema GraphQL lama.
 - [ ] **A3** — (Inkremen 1A–1E) Auth bertahap (register/login/logout → reset → verifikasi email → OTP) + RBAC 3 role + master data.
@@ -181,10 +189,10 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 
 | Field | Nilai |
 | :--- | :--- |
-| **Agent terakhir** | Codex — penyelarasan dokumentasi v2.1 dan audit tahapan MVP, RBAC, serta privasi SLA (2026-12-05) |
-| **Sesi berakhir** | 2026-12-05 — pembaruan dokumentasi v2.1 sudah dikomit; perubahan kode tidak disentuh |
+| **Agent terakhir** | OpenCode — konfirmasi seluruh keputusan terbuka & asumsi A1–A30, lalu penguncian ke dokumen (2026-12-06) |
+| **Sesi berakhir** | 2026-12-06 — semua pertanyaan §5 terjawab dan A1–A30 dikonfirmasi; dokumentasi dikomit pada branch ini |
 | **Branch** | docs/enterprise-spec-v2 (belum di-merge ke main) |
-| **Tindakan terakhir** | Memperjelas demo berurutan per sub-inkremen auth, membedakan pemeriksaan sesi 1A dari RBAC per fitur 1E, menegaskan field SLA hanya untuk Super Admin/Technician, serta mencatat status kode yang belum diaudit. |
+| **Tindakan terakhir** | Menambahkan D17–D24 (PENDING teks bebas, SLA 24/7, storage/queue lokal, pesan tamu tanpa akun, divisi satu kolom, nomor tiket bulanan, aturan API, SlaCountdown tersembunyi + `fileTypes` publik) dan menandai seluruh pertanyaan terbuka sebagai terjawab. |
 | **Pekerjaan belum selesai / tak ter-commit** | Perubahan kode yang sudah ada di backend/graphql/schema.graphql, backend/app/Graphql/, dan backend/graphql/ tetap di luar perubahan dokumentasi ini dan tidak disentuh. |
 | **Aksi berikutnya** | Tinjau dan ajukan PR dokumentasi dari branch docs/enterprise-spec-v2; setelah merge, lanjutkan Persiapan (15 jam), lalu demo sub-inkremen 1A sebelum memulai 1B. |
 

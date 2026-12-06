@@ -19,9 +19,9 @@ Keputusan berikut sudah final. Jika dokumen/kode lain bertentangan, ikuti keputu
 | Real-time | **Laravel Reverb + Echo**, channel privat **`ticket.{id}`** | GraphQL untuk query/mutation; Reverb + Echo untuk event real-time, tanpa GraphQL subscription |
 | Library PDF | **`barryvdh/laravel-dompdf`** | Keputusan 2026-11-24 |
 | Tailwind | Terpasang di **`frontend/`**, bukan `backend/` | Keputusan 2026-11-24 |
-| Queue/Worker | Driver **`database`** [ASUMSI] | Cukup untuk satu server tanpa biaya infra; Redis = future work |
+| Queue/Worker | Driver **`database`** (D19) | Cukup untuk satu server tanpa biaya infra; Redis = future work |
 | Akses tamu | **Endpoint terpisah** `/graphql/public` + rate limit + depth/complexity ketat | Isolasi total dari sistem internal |
-| Upload lampiran | **Endpoint REST terpisah** `POST /api/attachments` [ASUMSI] | Validasi MIME/ukuran lebih jelas daripada multipart GraphQL |
+| Upload lampiran | **Endpoint REST terpisah** `POST /api/attachments` (A11) | Validasi MIME/ukuran lebih jelas daripada multipart GraphQL |
 | Kontrak | `docs/PRD.md` adalah sumber kebenaran aturan bisnis; `docs/API_SPEC.md` sumber kontrak GraphQL | Nama operasi tidak boleh menyimpang |
 
 ---

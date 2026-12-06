@@ -7,7 +7,7 @@
 | **Versi Dokumen** | 2.1 (migrasi dari sistem ticketing sederhana — versi 1 diarsipkan di `docs/archive/PRD-v1-sistem-tiket-sederhana.md`) |
 | **Status** | Ready for Development |
 | **Tech Stack** | Laravel 12, GraphQL (Lighthouse), MySQL, Laravel Sanctum + OTP email, Queue/Worker; Laravel Reverb + Laravel Echo; Vue 3 + TypeScript, Tailwind CSS, Apollo Client, GraphQL Code Generator |
-| **Dokumen terkait** | `docs/ARCHITECTURE.md` (arsitektur & sequence diagram), `docs/DATABASE.md` (ERD), `docs/API_SPEC.md` (kontrak GraphQL), `docs/UI_SPECIFICATION.md` (UI), `docs/ROADMAP.md` (5 inkremen), `docs/STATUS.md` (progres, daftar `[ASUMSI]`, pertanyaan terbuka) |
+| **Dokumen terkait** | `docs/ARCHITECTURE.md` (arsitektur & sequence diagram), `docs/DATABASE.md` (ERD), `docs/API_SPEC.md` (kontrak GraphQL), `docs/UI_SPECIFICATION.md` (UI), `docs/ROADMAP.md` (5 inkremen), `docs/STATUS.md` (progres, daftar `[ASUMSI]`, keputusan) |
 
 > **Aturan pemakaian dokumen ini:** setiap topik hanya dimiliki satu file (prinsip anti-tumpang tindih). PRD memiliki aturan bisnis, role, lifecycle, SLA, parameter teknis, dan matriks hak akses. Dokumen lain merujuk ke sini dan tidak menyalin ulang.
 
@@ -43,7 +43,7 @@ Proyek dikembangkan dengan **Incremental Development** dalam 5 inkremen (detail,
 
 | Lapisan | Teknologi |
 | :--- | :--- |
-| Backend | **Laravel 12**, **GraphQL via Lighthouse** (`nuwave/lighthouse`), **MySQL**, **Laravel Sanctum** (cookie/session SPA) + **OTP email**, **Queue/Worker** (driver `database` [ASUMSI: cukup untuk skala satu server & tanpa biaya infra tambahan; Redis dapat menyusul]) |
+| Backend | **Laravel 12**, **GraphQL via Lighthouse** (`nuwave/lighthouse`), **MySQL**, **Laravel Sanctum** (cookie/session SPA) + **OTP email**, **Queue/Worker** (driver `database` — D19; Redis dapat menyusul) |
 | Autentikasi | Laravel Fortify + Sanctum cookie/session (keputusan 2026-11-24) **+ verifikasi OTP email 2 langkah** |
 | Real-time | **Laravel Reverb** + **Laravel Echo**, private channel per tiket **`ticket.{id}`**; GraphQL untuk query/mutation, **broadcasting untuk event real-time** (pesan chat, notifikasi) |
 | Frontend | **Vue 3 + TypeScript**, **Tailwind CSS**, **Apollo Client** (`@vue/apollo-composable`) [ASUMSI: dipilih atas urql karena integrasi composable & dokumentasi lebih matang], **GraphQL Code Generator** (tipe TypeScript dari schema) |
@@ -251,7 +251,7 @@ Tiket `ESCALATED` selalu terlihat di dasbor Super Admin, dengan penanda level es
 | `HIGH` | 2 jam kerja | 1 hari kerja | Gangguan yang menghambat kegiatan belajar mengajar |
 | `CRITICAL` | 30 menit | 4 jam kerja | Jaringan/sistem inti sekolah mati total, ujian/kegiatan massal terhambat |
 
-*(Seluruh nilai = [ASUMSI]: disusun agar `Critical` menuntut respons cepat namun tetap realistis untuk kapasitas satu sekolah dengan tim kecil; kebijakan dapat diubah lewat tabel `sla_policies` tanpa deploy.)*
+*(Nilai SLA **dikonfirmasi pengguna 2026-12-06 (D18)**; disusun agar `CRITICAL` menuntut respons cepat namun tetap realistis untuk kapasitas satu sekolah dengan tim kecil; kebijakan dapat diubah lewat tabel `sla_policies` tanpa deploy. MVP memakai kalender 24/7 — `working_hours_only = false`.)*
 
 **Aturan penghitungan SLA:**
 
@@ -412,7 +412,7 @@ Prioritas pengerjaan, risiko, dan daftar fitur yang dipotong lebih dahulu bila w
 
 ---
 
-## 9. Catatan Asumsi & Pertanyaan Terbuka
+## 9. Catatan Asumsi & Keputusan
 
-* Seluruh penanda **`[ASUMSI]`** di dokumen ini terkumpul rapi di `docs/STATUS.md` §4.2 untuk ditinjau dalam satu tempat.
-* **Pertanyaan terbuka** (misalnya konfirmasi hapusnya modul *milestone* sistem lama, ambang eskalasi otomatis, dan detail komunikasi tamu) dikumpulkan di `docs/STATUS.md` §5.
+* Seluruh penanda **`[ASUMSI]`** di dokumen ini terkumpul rapi di `docs/STATUS.md` §4.2; **A1–A30 sudah dikonfirmasi pengguna 2026-12-06** dan tercatat sebagai D17–D24.
+* **Pertanyaan terbuka** (modul *milestone*, ambang eskalasi otomatis, komunikasi tamu, dsb.) sudah terjawab dan diarsipkan di `docs/STATUS.md` §5.

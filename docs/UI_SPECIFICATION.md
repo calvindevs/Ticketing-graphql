@@ -6,7 +6,7 @@
 >
 > **Cakupan inkremen (sudah dikonfirmasi pengguna 2026-12-04, D8 di `docs/STATUS.md`):** Persiapan 15 jam; Increment 1–4 masing-masing 45 jam; Increment 5 30 jam; laporan + buffer 50 jam; total 275 jam; satu orang; 5 jam/hari. Angka ini mengikat perencanaan bab laporan (`docs/ROADMAP.md`).
 >
-> Penanda **[ASUMSI]** menandai setiap keputusan default yang belum ditetapkan pengguna, disertai alasan singkat. Kontrak kanonikal (role, status lookup, prioritas, SLA, chat, portal tamu) wajib konsisten dengan dokumen lain — jangan mengarang di luar kontrak.
+> Penanda **[ASUMSI]** menandai default teknis/desain yang dapat dikalibrasi; **seluruh asumsi produk A1–A30 sudah dikonfirmasi pengguna 2026-12-06** (`docs/STATUS.md` §4.2, D17–D24). Kontrak kanonikal (role, status lookup, prioritas, SLA, chat, portal tamu) wajib konsisten dengan dokumen lain — jangan mengarang di luar kontrak.
 
 ---
 
@@ -58,7 +58,7 @@ Keluarga huruf memakai _default_ Tailwind (`ui-sans-serif, system-ui, …`) kare
 
 ## 2. Global Layout & Navigasi
 
-Seluruh halaman terautentikasi memakai **1 SPA Vue 3** (`vue-router` untuk navigasi, Apollo Client untuk data, Pinia untuk _state_ sesi/notifikasi [ASUMSI penempatan Pinia — belum ditetapkan pengguna]) dengan _guard_ rute berdasarkan `role`. Portal tamu berada di rute publik yang sama tetapi **tanpa** _sidebar_ maupun autentikasi.
+Seluruh halaman terautentikasi memakai **1 SPA Vue 3** (`vue-router` untuk navigasi, Apollo Client untuk data, Pinia untuk _state_ sesi/notifikasi [detail teknis]) dengan _guard_ rute berdasarkan `role`. Portal tamu berada di rute publik yang sama tetapi **tanpa** _sidebar_ maupun autentikasi.
 
 ```mermaid
 flowchart LR
@@ -148,7 +148,7 @@ Setiap halaman menyebut **Route**, **Isi**, **Komponen**, dan **Aksi**. Tombol a
 
 - **Isi:** tabel 4 prioritas → waktu _response_ & _resolution_; catatan aturan **pause saat status `PENDING`/`PENDING_VERIFICATION`**; legenda ketiga kondisi _countdown_ (aman `#2563eb`, mendekati limit `#3b82f6`, lewat limit = badge merah).
 - **Komponen:** tabel data, `PriorityBadge`, `SlaCountdown` (contoh _preview_), `ConfirmDialog`.
-- **Aksi:** ubah nilai SLA per prioritas [ASUMSI nilai awal persis seperti tabel asumsi SLA di Bagian 1 kontrak: low 8 jam kerja/3 hari kerja; medium 4 jam/2 hari; high 2 jam/1 hari; critical 30 menit/4 jam].
+- **Aksi:** ubah nilai SLA per prioritas (nilai awal = D18: `LOW` 8 jam/3 hari; `MEDIUM` 4 jam/2 hari; `HIGH` 2 jam/1 hari; `CRITICAL` 30 menit/4 jam; kalender 24/7).
 
 #### A5. Audit Log — Route `/admin/audit-log`
 

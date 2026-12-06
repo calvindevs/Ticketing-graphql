@@ -203,7 +203,7 @@ Dua konsekuensi kontrak: (a) seluruh argumen filter memakai `String` berisi `cod
 | Role | Scoping `tickets` / `ticket` |
 | :--- | :--- |
 | `REQUESTER` | Hanya tiket yang ia laporkan (`reporter = me`) atau milik identitas tamu yang ia kuasai. |
-| `TECHNICIAN` | Hanya tiket yang ditugaskan kepadanya (`assignedTo = me`) **atau** berstatus terbuka yang masuk antrean divisinya [ASUMSI — alasan: teknisi perlu melihat antrean sebelum assign; dapat dibatasi hanya `assignedTo` bila PRD menetapkan begitu]. |
+| `TECHNICIAN` | Hanya tiket yang ditugaskan kepadanya (`assignedTo = me`) — keputusan D23 (2026-12-06). |
 | `SUPER_ADMIN` | Seluruh tiket + seluruh audit log + seluruh pengguna, termasuk antrean triase dan tiket `ESCALATED`. |
 | Tamu | Bukan lewat skema internal sama sekali; hanya `guestTicket` / `publicTicket` (§8). |
 
@@ -213,7 +213,7 @@ Pelanggaran scoping dikembalikan sebagai `NOT_FOUND` (bukan `FORBIDDEN`) untuk m
 
 ## 4. Mutation per Role
 
-Kolom **Status** menunjukkan transisi lifecycle yang dipicu (rujuk matriks di `docs/PRD.md`). Tanda `[ASUMSI]` menandai keputusan yang belum ditetapkan pengguna.
+Kolom **Status** menunjukkan transisi lifecycle yang dipicu (rujuk matriks di `docs/PRD.md`). Tanda `[ASUMSI]` menandai detail teknis yang dapat dikalibrasi; **seluruh asumsi produk A1–A30 sudah dikonfirmasi pengguna 2026-12-06** (`docs/STATUS.md` §4.2).
 
 **Input bertipe `String` berisi `code` lookup.** Nilai dinamis (status, prioritas, role) bukan lagi enum GraphQL melainkan tabel lookup (§2.3.2), sehingga seluruh input yang merujuk nilai tersebut memakai `String` berisi `code` UPPER_SNAKE_CASE. Backend memvalidasi keberadaan baris **dan** `is_active = true` sebelum transisi dijalankan; nilai tak dikenal/tidak aktif → `VALIDATION_ERROR` (aturan umum §3.1) **[ASUMSI — alasan: satu aturan validasi untuk semua input lookup]**. Rincian per operasi ada di kolom Keterangan.
 
@@ -244,7 +244,7 @@ Autentikasi **tidak** menjadi mutation GraphQL. Semua langkah memakai endpoint R
 | `createRoom(input: CreateRoomInput!)` / `updateRoom(id, input)` / `deleteRoom(id)` | SUPER_ADMIN | `deleteRoom` bersifat soft-delete bila masih dirujuk tiket. |
 | `createCategory(input)` / `updateCategory(id, input)` | SUPER_ADMIN | Master data kategori (tanpa SLA; SLA menempel pada prioritas). |
 | `createAsset(input)` / `updateAsset(id, input)` | SUPER_ADMIN | Menulis `AssetLog` otomatis. |
-| `updateSlaPolicy(id, input)` | SUPER_ADMIN | Mengubah response/resolution target; tiket aktif memakai snapshot [ASUMSI]. |
+| `updateSlaPolicy(id, input)` | SUPER_ADMIN | Mengubah response/resolution target; tiket aktif memakai snapshot, hanya tiket baru memakai nilai baru (D23). |
 | `createUser(input)` / `updateUserRole(userId: ID!, roleCode: String!)` | SUPER_ADMIN | Manajemen role 3 tingkat; `roleCode` berisi `code` lookup `Role` (mis. `TECHNICIAN`), divalidasi ada & `is_active` → selain itu `VALIDATION_ERROR`. Registrasi publik hanya menghasilkan `REQUESTER`; `TECHNICIAN`/`SUPER_ADMIN` hanya lewat mutation ini. `updateUserRole` mencatat `AuditLog`. |
 
 ### 4.3 Tiket — `REQUESTER`
@@ -484,18 +484,18 @@ flowchart LR
 
 ---
 
-## 10. Pertanyaan Terbuka
+## 10. Keputusan Kontrak (Semua Terjawab)
 
-Hal-hal yang **belum ditetapkan** dan perlu keputusan sebelum SDL final:
+Hal-hal yang dahulu belum ditetapkan kini sudah diputuskan:
 
-1. **Format penamaan mutation final** — apakah `startWork`/`pauseTicket` (verba, seperti di §4) atau pola `updateTicketStatus(ticketId, action)` yang seragam? Kontrak §4 memakai verba eksplisit agar transisi terbaca di PRD.
+1. **Format penamaan mutation final** — ✅ **Terjawab 2026-12-06 (D23):** memakai verba eksplisit (`startWork`, `pauseTicket`) agar transisi terbaca di PRD.
 2. **REST vs GraphQL untuk OTP & submit tamu** — ✅ **Terjawab 2026-12-05:** OTP memakai REST (`/api/otp/*`) dan submit tamu memakai REST (`POST /api/public/tickets`); GraphQL publik hanya untuk pelacakan/balasan.
 3. **Real-time:** ditetapkan memakai Reverb + Echo; GraphQL subscription tidak digunakan (keputusan D10 di `docs/STATUS.md`).
-4. **Batasan angka** — depth/complexity/rate limit/ukuran file (§6, §7) masih default `[ASUMSI]` dan perlu kalibrasi lewat pengujian beban.
-5. **Scoping antrean teknisi** — apakah `TECHNICIAN` boleh melihat seluruh tiket terbuka divisinya atau hanya `assignedTo = me` (§3.2).
-6. **Status pembatalan pemohon** — `cancelTicket` memakai `CLOSED` (matriks PRD #22). Jika kelak ingin dibedakan dari auto-close, perlu kolom/alasan khusus — bukan status baru.
-7. **Preset code generator** — nama preset Vue/Apollo pasti dan konfigurasi naming (§9).
+4. **Batasan angka** — depth/complexity/rate limit/ukuran file (§6, §7) — ✅ **Terjawab 2026-12-06:** default disetujui; nilainya boleh dikalibrasi lewat pengujian beban tanpa mengubah keputusan produk.
+5. **Scoping antrean teknisi** — ✅ **Terjawab 2026-12-06 (D23):** `TECHNICIAN` hanya melihat tiket `assignedTo = me` (§3.2).
+6. **Status pembatalan pemohon** — ✅ **Terjawab 2026-12-06 (D23):** `cancelTicket` memakai `CLOSED` + alasan wajib.
+7. **Preset code generator** — ✅ **Terjawab 2026-12-06 (D23):** preset default Vue/Apollo (`@vue/apollo-composable`) tanpa kustomisasi naming.
 8. **`publicTicket` vs `guestTicket`** — ✅ **Terjawab 2026-12-05:** dua operasi terpisah; keduanya menerima `code + contact` (verifikasi ringan) agar tidak menerima `id` sembarang.
-9. **Snapshot SLA** — apakah perubahan `updateSlaPolicy` menghitung ulang tiket aktif atau hanya tiket baru (§4.2).
+9. **Snapshot SLA** — ✅ **Terjawab 2026-12-06 (D23):** perubahan `updateSlaPolicy` hanya berlaku untuk tiket baru; tiket aktif memakai snapshot.
 
-> **Catatan lookup:** keputusan konvensi `code`/tabel lookup (D10 dan A28–A30) dirujuk di `docs/LOOKUP_REFERENCE.md` §8; daftar `[ASUMSI]` terkonsolidasi di `docs/STATUS.md` §4.2 dan pertanyaan yang masih terbuka di §5.
+> **Catatan lookup:** keputusan konvensi `code`/tabel lookup (D10 dan A28–A30) dirujuk di `docs/LOOKUP_REFERENCE.md` §8; daftar `[ASUMSI]` terkonsolidasi di `docs/STATUS.md` §4.2 dan seluruh pertanyaan sudah terjawab di §5.

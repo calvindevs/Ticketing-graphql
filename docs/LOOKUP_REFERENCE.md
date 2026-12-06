@@ -4,7 +4,7 @@
 >
 > **Rujukan kanonikal:** aturan bisnis (lifecycle, matriks transisi, SLA, matriks hak akses) tetap di `docs/PRD.md` — bila isi `status_transitions` di sini berbeda dengan matriks PRD §4.3.2, **PRD menang**. Skema kolom detail di `docs/DATABASE.md`, kontrak GraphQL di `docs/API_SPEC.md`.
 >
-> Setiap keputusan yang belum dikonfirmasi pengguna ditandai **[ASUMSI]**.
+> Setiap keputusan yang belum dikonfirmasi pengguna ditandai **[ASUMSI]**. **Seluruh asumsi produk A1–A30 sudah dikonfirmasi pengguna 2026-12-06**; tag `[ASUMSI]` yang tersisa menandai detail teknis yang boleh dikalibrasi.
 
 ---
 
@@ -159,7 +159,7 @@ Dipakai `assets.condition`, `asset_logs.condition_before_code`, `asset_logs.cond
 | `IT_SUPPORT` | IT Support | 10 |
 | `SARPAS` | Sarpras | 20 |
 
-Dipakai `users.division_code` (nullable). Keputusan "satu kolom divisi" menjawab DATABASE §7 Q5; menambah kolom khusus divisi teknisi = pertanyaan terbuka tersendiri.
+Dipakai `users.division_code` (nullable). Keputusan "satu kolom divisi" menjawab DATABASE §7 Q5 (D21); **tidak ada** kolom khusus divisi teknisi pada versi ini.
 
 ### 3.8 `notification_types`
 
@@ -333,10 +333,9 @@ Tidak ada enum GraphQL. Semua pilihan domain, termasuk sumber tiket, status jadw
 
 ---
 
-## 8. `[ASUMSI]` baru dari keputusan ini & Pertanyaan Terbuka
+## 8. `[ASUMSI]` dari keputusan ini (Semua Terjawab)
 
-Asumsi yang belum diputuskan ditandai di tabel atas dan dikonsolidasikan di `docs/STATUS.md` §4.2 (A29–A30) serta §5 (Pertanyaan Terbuka 12). Keputusan pengguna tentang lookup dan foreign key dicatat di `docs/STATUS.md` §4.1.
+Asumsi di tabel atas dikonsolidasikan di `docs/STATUS.md` §4.2 dan **seluruhnya dikonfirmasi pengguna 2026-12-06** (lihat D17–D24). Keputusan pengguna tentang lookup dan foreign key dicatat di `docs/STATUS.md` §4.1.
 
-1. **A29** — lookup read-only via seeder di versi awal (halaman kelola = pengembangan lanjutan).
-2. **A30** — `fileTypes` diekspos juga ke skema publik.
-3. **Pertanyaan Terbuka §5 no. 12:** apakah query `fileTypes` tersedia untuk portal publik?
+1. **A29** — lookup read-only via seeder di versi awal (halaman kelola = pengembangan lanjutan). ✅
+2. **A30** — `fileTypes` diekspos juga ke skema publik. ✅ (D24)

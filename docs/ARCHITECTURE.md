@@ -11,9 +11,9 @@
 > | `docs/API_SPEC.md` | Kontrak GraphQL detail (query/mutation/field) |
 > | `docs/ROADMAP.md` | Jadwal inkremen, keputusan arsitektur binding (§0) |
 > | `docs/UI_SPECIFICATION.md` | Design token & layout (sumber tunggal warna/ukuran) |
-> | `docs/STATUS.md` | Kondisi kode terkini, keputusan terbuka |
+> | `docs/STATUS.md` | Kondisi kode terkini, keputusan final & asumsi |
 >
-> Penanda **[ASUMSI]** menandai default keputusan yang belum ditetapkan pengguna, disertai alasan singkat dalam kurung.
+> Penanda **[ASUMSI]** menandai default teknis yang dapat dikalibrasi, disertai alasan singkat dalam kurung; **seluruh asumsi produk A1–A30 sudah dikonfirmasi pengguna 2026-12-06** (`docs/STATUS.md` §4.2).
 
 ---
 
@@ -193,7 +193,7 @@ sequenceDiagram
 
 **Catatan limit:**
 
-- Kode **6 digit angka**, berlaku **5 menit**, **maksimal 5 percobaan**, **cooldown resend 60 detik**, disimpan **hashed**, dikirim lewat **queue** — seluruh konfigurasi ini **[ASUMSI]** (belum ditetapkan pengguna).
+- Kode **6 digit angka**, berlaku **5 menit**, **maksimal 5 percobaan**, **cooldown resend 60 detik**, disimpan **hashed**, dikirim lewat **queue** — dikonfirmasi pengguna 2026-12-06 (A6).
 - Sesi memakai **cookie/session Sanctum mode SPA** (keputusan 2026-11-24), bukan token bearer.
 - **Verifikasi email adalah gerbang terpisah dari OTP login.** Pengguna boleh menyelesaikan login (password → OTP) meski email belum terverifikasi, tetapi policy `createTicket` menolak pembuatan tiket sampai tautan verifikasi email diklik. Karena OTP dikirim ke email, urutan pembangunan menempatkan verifikasi email **sebelum** OTP (`docs/ROADMAP.md` Inkremen 1C–1D).
 
@@ -433,12 +433,14 @@ Sumber tunggal: **`docs/UI_SPECIFICATION.md`** — tabel ini hanya ringkasan kon
 4. **PDF hanya lewat REST** — tidak pernah lewat GraphQL.
 5. **Dokumen `docs/` sinkron dengan kode** — setiap perubahan perilaku memperbarui dokumen terkait di *commit* yang sama.
 
-### 12.2 Keputusan terbuka (dirujuk ke `docs/STATUS.md`)
+### 12.2 Keputusan yang Sudah Final (rujuk `docs/STATUS.md`)
 
 - Tabel `conversations` **dihapus** (chat 1 ruang per tiket); `ticket_milestones` **tidak dimigrasikan** pada versi ini dan datanya diarsipkan (`docs/DATABASE.md` §7 Q2).
 - Endpoint submit tamu **diputuskan** memakai REST `POST /api/public/tickets` (2026-12-05); tidak ada mutation GraphQL `createPublicTicket`.
-- Driver queue jangka panjang: **database vs Redis** (database dipakai dulu sebagai default sederhana).
-- Rencana retensi `audit_logs` (durasi & cara pangkasan).
-- Default storage lampiran adalah disk lokal privat; S3-compatible dapat dipertimbangkan bila kapasitas berubah (lihat DATABASE §2.11 dan STATUS A26).
+- Driver queue: **`database`** (D19); Redis = future work.
+- Retensi `audit_logs`: arsip baris **> 1 tahun** (D19).
+- Storage lampiran: **disk lokal privat + signed URL** (D19); S3-compatible = future work.
+- SLA: angka default D18, kalender **24/7** (`working_hours_only = false`), auto-close 72 jam.
+- `SlaCountdown` **tidak** ditampilkan ke `REQUESTER` (D24); `fileTypes` tersedia di skema publik.
 
-> **Catatan:** penanda **[ASUMSI]** beserta alasan singkatnya terdapat pada bagian: 4 (parameter OTP), 5 (polling tamu 60 detik & notifikasi queue), 6 (rate limit form tamu), 7 (limit depth/complexity/rate limit publik), 10.1 (retensi audit log), 10.2 (limit depth/complexity, upload multipart), 10.3 (driver queue database, single server Reverb), dan sebaran lain yang menandai default teknis sebelum keputusan resmi pengguna.
+> **Catatan:** penanda **[ASUMSI]** yang tersisa menandai default teknis yang dapat dikalibrasi (parameter OTP, polling tamu, rate limit, depth/complexity, dsb.); **seluruh asumsi produk A1–A30 sudah dikonfirmasi pengguna 2026-12-06**.
