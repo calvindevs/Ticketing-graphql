@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -12,12 +13,19 @@ class LoginTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RoleSeeder::class);
+    }
+
     public function test_user_is_authenticated_with_valid_credentials(): void
     {
         $user = User::factory()->create([
             'email' => 'admin@email.com',
             'password' => Hash::make('password'),
-            'role' => 'admin',
+            'role_code' => 'SUPER_ADMIN',
         ]);
 
         $response = $this->post('/login', [
@@ -34,7 +42,7 @@ class LoginTest extends TestCase
         User::factory()->create([
             'email' => 'admin@email.com',
             'password' => Hash::make('password'),
-            'role' => 'admin',
+            'role_code' => 'SUPER_ADMIN',
         ]);
 
         $response = $this->post('/login', [
@@ -48,12 +56,12 @@ class LoginTest extends TestCase
 
     public function test_authenticated_user_role_matches_seeded_role(): void
     {
-        $expectedRole = 'agent';
+        $expectedRole = 'TECHNICIAN';
 
         $user = User::factory()->create([
             'email' => 'agent@email.com',
             'password' => Hash::make('password'),
-            'role' => $expectedRole,
+            'role_code' => $expectedRole,
         ]);
 
         $response = $this->post('/login', [
@@ -63,7 +71,7 @@ class LoginTest extends TestCase
 
         $response->assertStatus(302);
         $this->assertAuthenticated();
-        $this->assertSame($expectedRole, Auth::user()->role);
+        $this->assertSame($expectedRole, Auth::user()->role_code);
         $this->assertTrue(Auth::user()->is($user));
     }
 }

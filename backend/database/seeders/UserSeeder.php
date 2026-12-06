@@ -17,39 +17,34 @@ class UserSeeder extends Seeder
     {
         $users = [
             [
-                'name' => 'user',
-                'email' => 'user@email.com',
-                'password' => Hash::make('password'),
-                'role' => 'user'
+                'name' => 'Super Admin',
+                'email' => 'superadmin@sekolah.test',
+                'role_code' => 'SUPER_ADMIN',
+                'division_code' => null,
             ],
             [
-                'name' => 'user2',
-                'email' => 'user2@email.com',
-                'password' => Hash::make('password'),
-                'role' => 'user'
+                'name' => 'Teknisi IT',
+                'email' => 'teknisi@sekolah.test',
+                'role_code' => 'TECHNICIAN',
+                'division_code' => 'IT_SUPPORT',
             ],
             [
-                'name' => 'agent',
-                'email' => 'agent@email.com',
-                'password' => Hash::make('password'),
-                'role' => 'agent'
-            ],
-            [
-                'name' => 'agent2',
-                'email' => 'agent2@email.com',
-                'password' => Hash::make('password'),
-                'role' => 'agent'
-            ],
-            [
-                'name' => 'admin',
-                'email' => 'admin@email.com',
-                'password' => Hash::make('password'),
-                'role' => 'admin'
+                'name' => 'Requester Demo',
+                'email' => 'requester@sekolah.test',
+                'role_code' => 'REQUESTER',
+                'division_code' => null,
             ],
         ];
 
         foreach ($users as $user) {
-            User::create($user);
+            User::updateOrCreate(
+                ['email' => $user['email']],
+                [
+                    ...$user,
+                    'password' => Hash::make('password'),
+                    'email_verified_at' => now(),
+                ]
+            );
         }
     }
 }

@@ -4,14 +4,16 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -22,7 +24,9 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'role'
+        'role_code',
+        'division_code',
+        'avatar_url'
     ];
 
     /**
@@ -45,25 +49,25 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'deleted_at' => 'datetime'
         ];
     }
 
-    public function reportedTickets()
+    public function role()
     {
-        return $this->hasMany(Ticket::class, 'user_id');
+        return $this->belongsTo(Role::class, 'role_code', 'code');
     }
 
-    public function handledTickets()
+    public function division()
     {
-        return $this->hasMany(Ticket::class, 'admin_id');
+        return $this->belongsTo(Division::class, 'division_code', 'code');
     }
 
-    public function assignedTickets()
+    /**
+     * Akun dianggap aktif selama belum di-soft-delete.
+     */
+    protected function isActive(): Attribute
     {
-        return $this->hasMany(Ticket::class, 'agent_id');
-    }
-    public function messages()
-    {
-        return $this->hasMany(Message::class, 'sender_id');
+        return Attribute::get(fn () => ! $this->trashed());
     }
 }
