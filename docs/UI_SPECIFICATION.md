@@ -1,100 +1,401 @@
-# UI & Frontend Specification — Real-Time Ticketing System
+# UI & Frontend Specification — Enterprise School Helpdesk & Asset Ticketing System
 
-Dokumen ini menjadi panduan resmi desain UI, sistem warna, tata letak (_layout_), dan perilaku komponen (_behavior_) untuk pengembangan _frontend_ (Vue 3 + Tailwind CSS) yang terintegrasi dengan Laravel GraphQL & Laravel Reverb.
+> **Tujuan dokumen:** Panduan resmi desain UI _frontend_ (Vue 3 + Tailwind CSS) untuk sistem **Enterprise School Helpdesk & Asset Ticketing System**, yaitu studi kasus arsitektur kompleks pada laporan akhir PKL yang dibangun dengan metode **Incremental Development** (migrasi dari sistem ticketing sederhana 3 role ke sistem enterprise dengan 4 role internal + Public Guest Portal). Dokumen ini menjadi rujukan bab perancangan dan satu-satunya acuan token visual untuk seluruh halaman.
+>
+> **Komitmen warna:** Warna UI **TETAP sama dengan sistem lama** — kebutuhan eksplisit pengguna ("untuk UI tetap gunakan warna yang sama"). Tujuh token warna pada Bagian 1 tidak boleh diubah, ditambah, maupun diganti.
+>
+> **Cakupan inkremen (sudah dikonfirmasi pengguna 2026-12-04, D8 di `docs/STATUS.md`):** Persiapan 15 jam; Increment 1–4 masing-masing 45 jam; Increment 5 30 jam; laporan + buffer 50 jam; total 275 jam; satu orang; 5 jam/hari. Angka ini mengikat perencanaan bab laporan (`docs/ROADMAP.md`).
+>
+> Penanda **[ASUMSI]** menandai setiap keputusan default yang belum ditetapkan pengguna, disertai alasan singkat. Kontrak kanonikal (role, status lookup, prioritas, SLA, chat, portal tamu) wajib konsisten dengan dokumen lain — jangan mengarang di luar kontrak.
 
 ---
 
 ## 1. Design System & Color Palette
 
-Gaya visual mengadopsi tampilan _modern SaaS dashboard_ dengan kontras tinggi antara _sidebar_ gelap dan kanvas utama yang terang serta bersih.
+Gaya visual mengadopsi _modern SaaS dashboard_ dengan kontras tinggi antara _sidebar_ gelap dan kanvas utama yang terang. Seluruh aplikasi **hanya** boleh memakai tujuh token berikut.
 
-| Token / Peran                | Kode Hex  | Penggunaan Utama                                                                                                                              |
-| :--------------------------- | :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dark Sidebar Surface**     | `#0f172a` | Latar belakang _left sidebar_, teks utama (_heading_ & angka metrik), dan kontras tinggi.                                                     |
-| **Main Canvas Background**   | `#f1f5f9` | Latar belakang halaman utama dan _bubble chat_ masuk (_incoming_).                                                                            |
-| **Card & Modal Surface**     | `#ffffff` | Latar belakang _card_, tabel, _form_, dan panel kerja utama (sudut membulat `16px` / `rounded-2xl`).                                          |
-| **Primary Brand & CTA**      | `#2563eb` | Tombol aksi utama (`+ Ticket`, `Simpan`, `Send`, `Ajukan Selesai`), menu _sidebar_ aktif, _tab_ aktif, dan _bubble chat_ keluar (_outgoing_). |
-| **Secondary Accent & Hover** | `#3b82f6` | _Hover state_ tombol utama, garis _chart_, indikator progres, dan aksen sekunder.                                                             |
-| **Soft Outline & Border**    | `#93c5fd` | _Border_ fokus input, garis pembatas elemen aktif, dan aksen _chart_.                                                                         |
-| **Soft Tint & Icon Badge**   | `#e0f2fe` | Latar belakang _icon badge_ bulat di _metric card_, _badge_ status/info ringan, dan _hover_ baris tabel.                                      |
+| Token / Peran               | Hex         | Penggunaan                                                                                             |
+| :-------------------------- | :---------- | :----------------------------------------------------------------------------------------------------- |
+| **Dark Sidebar Surface**    | `#0f172a`   | Latar _sidebar_, teks _heading_, angka metrik.                                                          |
+| **Main Canvas Background**  | `#f1f5f9`   | Latar halaman, _bubble chat_ masuk (_incoming_).                                                        |
+| **Card & Modal Surface**    | `#ffffff`   | Kartu, tabel, _form_ (radius 16px / `rounded-2xl`).                                                     |
+| **Primary Brand & CTA**     | `#2563eb`   | Tombol utama, menu/tab aktif, _bubble chat_ keluar (_outgoing_).                                        |
+| **Secondary Accent & Hover**| `#3b82f6`   | _Hover_ tombol utama, garis _chart_, progres.                                                           |
+| **Soft Outline & Border**   | `#93c5fd`   | _Border_ fokus input, aksen _chart_.                                                                    |
+| **Soft Tint & Icon Badge**  | `#e0f2fe`   | _Icon badge_, _badge_ status ringan, _hover_ baris tabel.                                               |
+
+### 1.1 Aturan Radius
+
+| Elemen                        | Radius            |
+| :---------------------------- | :---------------- |
+| Kartu, panel, modal, tabel    | `rounded-2xl` (16px) |
+| Tombol, input, select, tab    | `rounded-xl`      |
+| Item menu aktif _sidebar_     | `rounded-xl`      |
+| _Icon badge_ bulat            | `rounded-full`    |
+
+### 1.2 Skala Tipografi [ASUMSI]
+
+Keluarga huruf memakai _default_ Tailwind (`ui-sans-serif, system-ui, …`) karena belum ada keputusan _font brand_ dari pengguna; skala ukuran memakai _step_ bawaan Tailwind agar konsisten tanpa token tambahan.
+
+| Elemen                       | Kelas default (indikatif)        | Warna teks        |
+| :--------------------------- | :------------------------------- | :---------------- |
+| Judul halaman (h1)           | `text-2xl font-semibold`         | `#0f172a`         |
+| Sub-judul / _section_ (h2)   | `text-lg font-semibold`          | `#0f172a`         |
+| Angka metrik (_metric_)      | `text-3xl font-bold`             | `#0f172a`         |
+| Teks badan / isi             | `text-sm` / `text-base`          | `#0f172a`         |
+| Teks sekunder / keterangan   | `text-sm` + opasitas token `#0f172a` (±60–70%) [ASUMSI] | `#0f172a` |
+| Label _form_                 | `text-sm font-medium`            | `#0f172a`         |
+
+### 1.3 Aturan Warna Ketat
+
+1. **Dilarang membuat nuansa biru/abu baru di luar 7 token.** Variasi visual (teks sekunder, isian _chart_, garis pemisah) hanya boleh berasal dari **opasitas/alpha token yang ada**, bukan hex baru.
+2. **Merah & hijau sekunder HANYA untuk badge status/SLA** (mis. `RESOLVED`, `CLOSED`, `ESCALATED`, `REJECTED_SPAM`, _overdue_) [ASUMSI]: alasan — kontras status akhir/peringatan tidak dapat diwakili biru tanpa menurunkan keterbacaan, dan pembatasan ini menjaga palet utama tetap 7 token.
+3. Ikon, ilustrasi, dan grafik memakai 7 token; **garis _chart_** `#3b82f6`, **aksen** `#93c5fd`, **isian utama** `#2563eb` (boleh dengan alpha).
+4. _Badge_ prioritas `CRITICAL` memakai merah sekunder [ASUMSI]: alasan — penonjolan kritis perlu pembeda segera; termasuk kategori "badge" sehingga masih dalam pengecualian butir 2.
+5. Setiap komponen baru wajib memakai token yang sudah ada; jika butuh warna lain, **berhenti dan tandai [ASUMSI]** — jangan menambah hex sendiri.
 
 ---
 
-## 2. Global Layout & Shared Components
+## 2. Global Layout & Navigasi
 
-Semua halaman terautentikasi menggunakan **1 SPA Vue 3** dengan struktur _layout_ terpadu yang menyesuaikan menu dan hak akses berdasarkan `role` pengguna (`user`, `admin`, `agent`):
+Seluruh halaman terautentikasi memakai **1 SPA Vue 3** (`vue-router` untuk navigasi, Apollo Client untuk data, Pinia untuk _state_ sesi/notifikasi [ASUMSI penempatan Pinia — belum ditetapkan pengguna]) dengan _guard_ rute berdasarkan `role`. Portal tamu berada di rute publik yang sama tetapi **tanpa** _sidebar_ maupun autentikasi.
 
-1. **Left Sidebar (`#0f172a`, lebar tetap `240px`):**
-   - **Header:** Logo & nama aplikasi **"Ticketing"**.
-   - **Navigation Menu:** Item aktif menggunakan _highlight_ `#2563eb` dengan sudut membulat (`rounded-xl`) dan teks putih.
-   - **Bottom Card:** Kartu ringkas info akun/role dan tombol **Logout**.
-2. **Top Header Bar:**
-   - **Kiri:** Judul halaman aktif dan _subtitle_ singkat.
-   - **Kanan:** Tombol pencarian cepat, ikon **Notification Bell** dengan _badge_ jumlah notifikasi belum dibaca (`#2563eb`), serta profil/avatar pengguna.
-3. **Reusable Components:**
-   - `MetricCard.vue`: Kartu statistik dengan angka tebal (`#0f172a`), keterangan tren/status, dan _icon badge_ bulat (`#e0f2fe`).
-   - `ChatBox.vue`: Komponen _chat real-time_ bergaya WhatsApp (mendukung _typing indicator_, _read receipts_, dan pemisahan _tab_ percakapan).
-   - `MilestonePanel.vue`: Daftar target kerja per tiket (_read-only_ untuk `user` & `agent`, dapat ditambah/dicentang oleh `admin`).
+```mermaid
+flowchart LR
+    subgraph SPA["1 SPA Vue 3"]
+        subgraph SIDEBAR["Left Sidebar - surface gelap - lebar tetap 240px"]
+            LOGO["Logo & nama: School Helpdesk"]
+            MENU["Menu per role - item aktif: background primary, rounded-xl, teks putih"]
+            AKUN["Kartu info akun/role + tombol Logout"]
+        end
+        subgraph CANVAS["Main Canvas - background kanvas utama"]
+            HEADER["Top Header: judul halaman + subtitle, pencarian cepat, Notification Bell + badge, avatar"]
+            CONTENT["Konten halaman - kartu surface putih, radius rounded-2xl"]
+        end
+    end
+    GUEST["Public Guest Portal - rute publik, tanpa sidebar"]
+    SPA --> GUEST
+```
+
+### 2.1 Left Sidebar (gelap, `240px` tetap)
+
+1. **Header:** logo + nama aplikasi **"School Helpdesk"**.
+2. **Navigation menu:** item aktif _highlight_ `#2563eb` dengan `rounded-xl` dan teks putih; _hover_ memakai `#3b82f6`/alpha dari `#ffffff` [ASUMSI].
+3. **Bottom card:** kartu ringkas info akun (nama, role, avatar) dan tombol **Logout**.
+
+### 2.2 Top Header Bar
+
+- **Kiri:** judul halaman aktif + _subtitle_ singkat.
+- **Kanan:** pencarian cepat, **Notification Bell** dengan _badge_ jumlah notifikasi belum dibaca (`#2563eb`), avatar pengguna.
+
+### 2.3 Navigasi per Role
+
+Penamaan rute di bawah adalah **default [ASUMSI]** (alasan: PRD tidak menetapkan string rute; pola dipilih agar konsisten dengan pola `/role/…` dan mudah dijaga oleh _route guard_).
+
+| Role                | Menu _sidebar_ (urut)                                                                                      | Rute default [ASUMSI]                                                                                                                                 |
+| :------------------ | :--------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUPER_ADMIN`       | Dashboard, Moderation, Master Data, SLA, Audit Log, Analytics                                              | `/admin/dashboard`, `/admin/moderation`, `/admin/master-data`, `/admin/sla-policy`, `/admin/audit-log`, `/admin/analytics`                             |
+| `SUPERVISOR`        | Dashboard, Triase, Tickets, Jadwal, Analytics                                                               | `/supervisor/dashboard`, `/supervisor/triage`, `/supervisor/tickets`, `/supervisor/schedule`, `/supervisor/analytics`                                  |
+| `TECHNICIAN`        | Dashboard, My Tickets, Jadwal, Assets                                                                       | `/technician/dashboard`, `/technician/tickets`, `/technician/schedule`, `/technician/assets`                                                            |
+| `REQUESTER`         | Dashboard, My Tickets, Create Ticket                                                                        | `/requester/dashboard`, `/requester/tickets`, `/requester/tickets/create`                                                                              |
+| Semua role internal | — (bukan menu, melainkan rute bersama)                                                                      | `/tickets/:id` (detail tiket, panel dibedakan per role)                                                                                                |
+| Tamu publik         | Tanpa _sidebar_; akses via tautan/beranda publik                                                            | `/pengaduan`, `/pengaduan/terkirim`, `/lacak`                                                                                                          |
+
+```mermaid
+flowchart TD
+    A["Login internal (password + OTP email)"] --> B{"role"}
+    B --> C["super_admin<br/>Dashboard / Moderation / Master Data / SLA / Audit Log / Analytics"]
+    B --> D["supervisor<br/>Dashboard / Triase / Tickets / Jadwal / Analytics"]
+    B --> E["technician<br/>Dashboard / My Tickets / Jadwal / Assets"]
+    B --> F["requester<br/>Dashboard / My Tickets / Create Ticket"]
+    G["Tamu publik - tanpa akun"] --> H["Pengaduan / Receipt / Lacak Status"]
+    C & D & E & F --> I["Detail tiket /tickets/:id<br/>panel & aksi dibedakan per role"]
+```
+
+> Catatan: menu **Triase** dan **Dashboard** supervisor menunjuk ke halaman Dashboard Triase yang memuat dua bagian (ringkasan + antrean triase) [ASUMSI]: alasan — struktur halaman supervisor hanya mendefinisikan empat halaman, sehingga dua entri menu dipetakan ke halaman yang sama agar tidak mengarang halaman baru. Menu **Analytics** supervisor membuka tampilan rekap yang sama dengan super_admin dengan cakupan data sesuai role [ASUMSI].
 
 ---
 
 ## 3. Spesifikasi Halaman per Role
 
-### A. Admin Dashboard & Ticket Management
+Setiap halaman menyebut **Route**, **Isi**, **Komponen**, dan **Aksi**. Tombol aksi perubahan status **mengikuti _state machine_ di `docs/PRD.md`**; daftar tombol yang tampil per role adalah [ASUMSI] dan wajib diverifikasi ulang ke PRD sebelum implementasi.
 
-- **Menu Sidebar:** `Dashboard`, `Ticket`.
-- **Halaman Dashboard (`/admin/dashboard`):**
-  - **Baris 1 (4 Metric Cards):** _Open Tickets_, _In Progress_, _Pending Review_, dan _Resolved_.
-  - **Baris 2 (Grid 2 Kolom — 65% : 35%):**
-    - Kiri: _Chart_ tren volume & penyelesaian tiket (`#2563eb` & `#93c5fd`) dengan _dropdown_ filter waktu.
-    - Kanan: _Status Distribution_ dengan _horizontal progress bar_.
-  - **Baris 3 (Grid 2 Kolom):**
-    - Kiri: _Tiket Terbaru_ (daftar tiket masuk terbaru dengan _icon badge_ `#e0f2fe`, status, dan waktu relatif).
-    - Kanan: _Action Banner Card_ (`#2563eb`) dengan tombol putih menuju antrean tiket yang butuh ditugaskan/direview.
-- **Halaman Manajemen Tiket (`/admin/tickets`):**
-  - _Toolbar_ pencarian (`Cari Tiket`) serta filter `status`, `priority`, dan `date`.
-  - Tabel data dengan kolom: `id`, `judul`, `report by`, `status`, `priority`, `date`, dan `aksi` (_Assign Agent_, _Detail_, _Export PDF_).
+### A. Super Admin
 
-### B. Agent Dashboard
+#### A1. Dashboard Analitik — Route `/admin/dashboard`
 
-- **Menu Sidebar:** `Dashboard`, `Assigned Tickets`.
-- **Halaman Utama (`/agent/dashboard`):**
-  - **Baris 1 (4 Metric Cards):** _Assigned Tickets_, _In Progress_, _Pending Review_, dan _Completed_.
-  - **Baris 2 (Grid 2 Kolom — 65% : 35%):**
-    - **Panel Kiri (`Daftar Tiket`):** Pencarian (`Cari Tiket`), filter (`priority`, `status`, `date`), dan tabel tiket yang ditugaskan (`id`, `judul`, `priority`, `status`, `aksi`).
-    - **Panel Kanan (`Milestones`):** Daftar _milestone_ tiket terpilih beserta progresnya dan tombol utama `#2563eb` **"Ajukan Selesai"** untuk mengubah status tiket menjadi `pending_review`.
+- **Isi:**
+  - Baris 1: 4+ `MetricCard` (mis. Total Tiket, Open, Overdue Hari Ini, Resolved Bulan Ini) — angka `#0f172a`.
+  - Baris 2 (grid 65% : 35%): _chart_ tren volume tiket (garis `#3b82f6`/`#2563eb`) dengan _dropdown_ filter waktu; **Distribusi Status** berupa _horizontal progress bar_ (`#2563eb`/`#93c5fd`).
+  - Baris 3: **Tiket Terbaru** (daftar dengan `icon badge` `#e0f2fe`, `StatusBadge`, waktu relatif) dan **Action Banner Card** `#2563eb` menuju antrean moderasi.
+- **Komponen:** `MetricCard`, `StatusBadge`, `PriorityBadge`, `NotificationBell`, `EmptyState`.
+- **Aksi:** navigasi cepat ke moderasi/tiket; filter rentang tanggal [ASUMSI].
 
-### C. User Dashboard & Create Ticket Form
+#### A2. Moderasi Tiket Tamu/Spam — Route `/admin/moderation`
 
-- **Menu Sidebar:** `Dashboard`, `My Tickets`, `Create Ticket`.
-- **Halaman My Ticket (`/user/tickets`):**
-  - Header `My Ticket` dengan tombol utama `#2563eb` **"+ Ticket"** di kanan atas.
-  - _Filter bar_ (`Cari Tiket`, `status`, `priority`, `date`).
-  - Daftar kartu tiket milik pengguna (`ticket_number`, `judul`, `status badge`, `priority`, `date`) yang dapat diklik untuk membuka detail & _chat_ dengan Admin.
-- **Form Buat Tiket (`Ticket Form` — modal atau halaman `/user/tickets/create`):**
-  - Judul: **Ticket Form** | Subjudul: _"isi form ini untuk membuat pengaduan tiket"_.
-  - _Input fields_:
-    - `judul tiket` (text input)
-    - `deskripsi masalah` (textarea)
-    - Pilihan `priority` (`low`, `medium`, `high`)
-  - Tombol aksi di bagian bawah: `cancel` (sekunder) dan `simpan` (`#2563eb`).
+- **Isi:** antrean tiket berstatus `PENDING_VERIFICATION`; tiap baris/kartu menampilkan kode tiket, judul, identitas siswa + kelas, kontak pelapor, jumlah lampiran, waktu submit; panel detail memuat deskripsi + lampiran.
+- **Komponen:** `TicketFilterBar`, `StatusBadge`, `ConfirmDialog`, `EmptyState`, `TimelineStatus`.
+- **Aksi:**
+  - **Verifikasi** → status berubah ke `OPEN` (masuk alur tiket internal) — lewat `ConfirmDialog`.
+  - **Tolak Spam** → status `REJECTED_SPAM` — lewat `ConfirmDialog` dengan **alasan penolakan wajib diisi** [ASUMSI]: alasan — audit moderasi memerlukan jejak alasan, tanpa menambah kode status lookup.
+  - **Buka detail** untuk melihat lampiran sebelum memutuskan.
 
-### D. Shared Ticket Detail, Real-Time Chat & Milestones (`/tickets/:id`)
+#### A3. Master Data — Route `/admin/master-data`
 
-- **Header Tiket:** Kode & judul tiket (contoh: `Ticket #TK-042 — Server Down`), _status badge_, dan tombol **Export PDF**.
-- **Panel Kiri (~65% — Real-Time Chat):**
-  - _Tab_ percakapan: `User Chat` (akses User & Admin) dan `Agent Chat` (akses Admin & Agent).
-  - _Bubble chat_: Pesan masuk di kiri (`#f1f5f9`, teks `#0f172a`), pesan keluar di kanan (`#2563eb`, teks `#ffffff`), dilengkapi _timestamp_ dan status terbaca (_read receipt_).
-  - _Typing indicator_ (_"Sedang mengetik..."_) di atas kolom input, serta _input bar_ + tombol **Send** (`#2563eb`).
-- **Panel Kanan (~35% — Milestones):**
-  - Daftar _milestone_ tiket dengan indikator selesai, _progress bar_, dan tombol **"+ Add Milestone"** (khusus _role_ `admin`).
+- **Isi:** _tab_ **Pengguna & Role** (CRUD pengguna + pemilihan 1 dari 4 role internal), **Ruangan**, **Kategori**, **Aset**. Tiap _tab_: tabel data + tombol tambah (modal `rounded-2xl`), pencarian, pagination.
+- **Komponen:** `TicketFilterBar` (dipakai ulang sebagai _toolbar_ tabel) [ASUMSI], `ConfirmDialog`, `EmptyState`, `AssetPicker`/`RoomPicker` (daftar sumber data).
+- **Aksi:** Tambah, Ubah, Hapus (dengan `ConfirmDialog`), Aktif/Nonaktifkan.
+
+#### A4. Kebijakan SLA — Route `/admin/sla-policy`
+
+- **Isi:** tabel 4 prioritas → waktu _response_ & _resolution_; catatan aturan **pause saat status `PENDING`/`PENDING_VERIFICATION`**; legenda ketiga kondisi _countdown_ (aman `#2563eb`, mendekati limit `#3b82f6`, lewat limit = badge merah).
+- **Komponen:** tabel data, `PriorityBadge`, `SlaCountdown` (contoh _preview_), `ConfirmDialog`.
+- **Aksi:** ubah nilai SLA per prioritas [ASUMSI nilai awal persis seperti tabel asumsi SLA di Bagian 1 kontrak: low 8 jam kerja/3 hari kerja; medium 4 jam/2 hari; high 2 jam/1 hari; critical 30 menit/4 jam].
+
+#### A5. Audit Log — Route `/admin/audit-log`
+
+- **Isi:** tabel read-only: waktu, aktor, aksi, objek (tiket/pengguna/aset), ringkasan detail; pagination.
+- **Komponen:** `TicketFilterBar` (filter **aksi**, **aktor**, **rentang tanggal**, _search_), `EmptyState`.
+- **Aksi:** filter & export CSV/PDF [ASUMSI]; versi dasar (tanpa visualisasi lanjutan).
+
+#### A6. Analytics & Export PDF — Route `/admin/analytics`
+
+- **Isi:** **1 rekap dashboard** (rekap per divisi/teknisi/kategori/bulan) + **1 template PDF** [ASUMSI]: alasan — sesuai pembatasan scope "analytics & PDF = 1 rekap + 1 template dulu" pada kontrak versi awal.
+- **Komponen:** `MetricCard`, _chart_ (garis `#3b82f6`, aksen `#93c5fd`), tombol **Export PDF** `#2563eb`.
+- **Aksi:** pilih periode → lihat rekap → **Export PDF** (progres memakai `#3b82f6`).
+
+### B. Supervisor / Dispatcher
+
+#### B1. Dashboard Triase — Route `/supervisor/dashboard`
+
+- **Isi:**
+  - `MetricCard`: Antrean Masuk, Belum Ditugaskan, Overdue Hari Ini, Kepatuhan SLA.
+  - **Antrean masuk:** daftar tiket baru/tanpa teknisi dengan `SlaCountdown` (hitung mundur) dan `StatusBadge`.
+  - **Daftar overdue:** daftar lewat batas dengan badge merah.
+  - Action banner menuju Manajemen Tiket & Monitoring SLA.
+- **Komponen:** `MetricCard`, `StatusBadge`, `PriorityBadge`, `SlaCountdown`, `EmptyState`.
+- **Aksi:** buka tiket, **Assign** cepat ke teknisi (via `ConfirmDialog`) [ASUMSI].
+
+#### B2. Manajemen Tiket — Route `/supervisor/tickets`
+
+- **Isi:** `TicketFilterBar` + tabel: `id`, judul, pelapor, teknisi, `StatusBadge`, `PriorityBadge`, `SlaCountdown`, tanggal, aksi.
+- **Komponen:** `TicketFilterBar`, `StatusBadge`, `PriorityBadge`, `SlaCountdown`, `ConfirmDialog`, `AssetPicker`/`RoomPicker` (via form jadwal/aset).
+- **Aksi** (semua perubahan konsekuensial lewat `ConfirmDialog`): **Verifikasi**, **Assign/Reassign**, **Set Prioritas**, **Jadwalkan**, **Eskalasi**, **Resolve**, **Reopen**, **Tutup** (→ `CLOSED`; ketersediaan tombol mengikuti aturan transisi status di `docs/PRD.md` — 11 status pada tabel lookup memuat `CLOSED`).
+
+#### B3. Monitoring SLA/Overdue — Route `/supervisor/sla-monitor`
+
+- **Isi:** daftar tiket lewat batas, diurutkan paling telat; tiap baris: tiket, teknisi, selisih keterlambatan, badge merah _overdue_; ringkasan jumlah per prioritas.
+- **Komponen:** `SlaCountdown` (mode _overdue_), `PriorityBadge`, `ConfirmDialog`, `EmptyState`.
+- **Aksi:** **Eskalasi**, **Reassign**, kirim pengingat in-app ke teknisi [ASUMSI].
+
+#### B4. Kalender Penjadwalan — Route `/supervisor/schedule`
+
+- **Isi:** **daftar jadwal** per hari/minggu (tampilan list, **bukan** grid drag-drop — tampilan minggu drag-drop adalah _future work_) [ASUMSI]: alasan — kontrak menetapkan "daftar jadwal + validasi bentrok dulu" untuk versi awal; **peringatan bentrok jadwal & jam KBM** ditampilkan sebagai banner `#e0f2fe` dengan aksen `#2563eb` + ikon, tanpa menambah warna baru.
+- **Komponen:** `CalendarSchedule`, `ConfirmDialog`, `EmptyState`.
+- **Aksi:** tambah/ubah/jadwalkan ulang jadwal teknisi; sistem menolak/meringankan bentrok (ruangan, teknisi, jam KBM) sebelum simpan.
+
+### C. Technician
+
+#### C1. Dashboard — Route `/technician/dashboard`
+
+- **Isi:** `MetricCard` **Tugas Hari Ini**, **In Progress**, **Overdue**; daftar tugas hari ini (judul, prioritas, ruangan, `SlaCountdown`).
+- **Komponen:** `MetricCard`, `StatusBadge`, `PriorityBadge`, `SlaCountdown`, `EmptyState`.
+- **Aksi:** buka detail tiket.
+
+#### C2. Daftar Tugas — Route `/technician/tickets`
+
+- **Isi:** _filter_ `status`, `prioritas`, `kategori`, `rentang tanggal`, _search_; tabel/kartu tiket yang ditugaskan kepadanya (scope data = milik sendiri).
+- **Komponen:** `TicketFilterBar`, `StatusBadge`, `PriorityBadge`, `SlaCountdown`, `EmptyState`.
+- **Aksi:** buka detail; aksi perubahan status sesuai _state machine_ PRD (lihat catatan pembuka Bagian 3).
+
+#### C3. Detail Tiket + Chat + Internal Note — Route `/tickets/:id`
+
+- **Isi (layout ±65% : ±35%):**
+  - **Panel kiri (~65%):** `ChatBox` — satu ruang percakapan per tiket (channel `ticket.{id}`), _bubble_ masuk `#f1f5f9`/teks `#0f172a`, _bubble_ keluar `#2563eb`/teks putih, _typing indicator_ **"Sedang mengetik..."**, _read receipts_, lampiran (≤5 file/pesan; jpg/jpeg/png/webp ≤5 MB; pdf/docx/xlsx ≤10 MB); **mode Internal Note**: latar `#e0f2fe` + aksen `#2563eb` + label `InternalNoteBadge`.
+  - **Panel kanan (~35%):** ringkasan tiket (kode, judul, pelapor, ruangan, aset, prioritas), `StatusBadge`, `SlaCountdown`, `TimelineStatus`, jadwal pengerjaan, daftar lampiran.
+- **Komponen:** `ChatBox`, `InternalNoteBadge`, `StatusBadge`, `PriorityBadge`, `SlaCountdown`, `TimelineStatus`, `AssetPicker`/`RoomPicker`.
+- **Aksi:** kirim pesan; kirim/tandai **Internal Note** (hanya role internal berwenang — tidak terlihat oleh requester/tamu); ubah status sesuai _state machine_; tambah/ubah jadwal; ajukan selesai [ASUMSI urutan tombol].
+
+#### C4. Jadwal Pengerjaan — Route `/technician/schedule`
+
+- **Isi:** daftar jadwal milik teknisi (tanggal, jam, tiket, ruangan) + **form jadwal** (pilih tiket, tanggal, jam, ruangan) dengan **validasi bentrok** (teknisi/ruangan/ jam KBM) yang menampilkan pesan `#e0f2fe`/aksen `#2563eb` sebelum submit.
+- **Komponen:** `CalendarSchedule`, `ConfirmDialog`, `EmptyState`.
+- **Aksi:** tambah, ubah, batal jadwal; submit hanya lolos bila tanpa bentrok.
+
+#### C5. Log Perbaikan Aset — Route `/technician/assets`
+
+- **Isi:** tabel riwayat perbaikan aset (aset, tanggal, teknisi, tindakan, status aset) + form tambah riwayat.
+- **Komponen:** `AssetPicker`, `TicketFilterBar` (_filter_ aset/tanggal), `ConfirmDialog`, `EmptyState`.
+- **Aksi:** tambah riwayat perbaikan (versi dasar — tanpa analitik aset lanjutan) [ASUMSI field form: aset, tanggal, deskripsi tindakan, status hasil perbaikan, lampiran]: alasan — kontrak hanya menetapkan "form tambah riwayat perbaikan" tanpa rincian field.
+
+### D. Internal Requester (Guru, Siswa, Staf TU)
+
+#### D1. Dashboard — Route `/requester/dashboard`
+
+- **Isi:** `MetricCard` (Tiket Aktif, Menunggu Respons, Selesai Bulan Ini, Menunggu Rating) [ASUMSI pilihan metrik]; daftar tiket terbaru; banner ajakan **+ Buat Tiket** (`#2563eb`).
+- **Komponen:** `MetricCard`, `StatusBadge`, `PriorityBadge`, `EmptyState`, `NotificationBell`.
+- **Aksi:** buka tiket, buka form buat tiket.
+
+#### D2. My Tickets — Route `/requester/tickets`
+
+- **Isi:** _header_ "My Tickets" + tombol utama **+ Ticket** (`#2563eb`); `TicketFilterBar`; daftar **kartu** tiket miliknya (`ticket_number`, judul, `StatusBadge`, `PriorityBadge`, waktu) — klik untuk membuka detail.
+- **Komponen:** `TicketFilterBar`, `StatusBadge`, `PriorityBadge`, `SlaCountdown` (hanya bila role ini berhak melihat [ASUMSI: menampilkan countdown internal ke requester berpotensi bocor aturan SLA; keputusan akhir perlu pengguna]), `EmptyState`.
+- **Aksi:** filter, buka detail, buat tiket baru.
+
+#### D3. Form Buat Tiket — Route `/requester/tickets/create`
+
+- **Isi:** field **judul**, **deskripsi**, **kategori**, **ruangan**, **aset**, **prioritas** (4 pilihan); lampiran opsional mengikuti batas ukuran/tipe (≤5 file, total ≤50 MB per tiket) [ASUMSI]: alasan — kontrak hanya membatasi jumlah lampiran submit tamu (≤3) dan pesan chat (≤5), tidak menyebut lampiran tiket internal.
+- **Komponen:** `RoomPicker`, `AssetPicker`, `PriorityBadge` (preview pilihan), `ConfirmDialog` (batal), `EmptyState` (aset/kategori kosong).
+- **Aksi:** **Simpan** (`#2563eb`), **Batal** (sekunder); validasi client-side + pesan error di bawah field.
+
+#### D4. Detail Tiket — Route `/tickets/:id`
+
+- **Isi (±65% : ±35%):** panel kiri `ChatBox` dengan teknisi (tanpa toggle Internal Note — **pesan `is_internal` tidak dikirim ke UI sama sekali**, bukan sekadar disembunyikan); panel kanan: `StatusBadge`, **timeline status** (`TimelineStatus`), **jadwal yang ditetapkan**, ringkasan tiket. **Tanpa** `SlaCountdown`, **tanpa** Internal Note, **tanpa** data internal (nama teknisi boleh tampil [ASUMSI]).
+- **Komponen:** `ChatBox`, `TimelineStatus`, `StatusBadge`, `CsatRating`, `NotificationBell`.
+- **Aksi:** kirim pesan & lampiran (≤5 file); saat status `RESOLVED`: **Rating CSAT** `CsatRating` bintang 1–5 (sekali per tiket [ASUMSI]: alasan — agar agregat CSAT tidak bias oleh rating berulang); balasan pesan.
+
+> **Notifikasi in-app:** requester menerima toast + lonceng pada **NotificationBell** saat status berubah/ditugaskan/pesan baru; versi awal **tanpa** _browser push_ (lihat Bagian 5).
+
+### E. Public Guest Portal (3 Layar)
+
+Portal tamu **tanpa akun, tanpa WebSocket**, tanpa _sidebar_; tampilan publik memakai kanvas `#f1f5f9` dengan kartu `#ffffff` `rounded-2xl` [ASUMSI tata letak halaman publik: header publik ringan berisi logo + tautan "Lacak Status"]: alasan — kontrak hanya menyebut "tanpa sidebar".
+
+```mermaid
+flowchart LR
+    S1["Layar 1 - Form Pengaduan Publik<br/>identitas siswa + kelas + kontak<br/>judul + deskripsi + lampiran max 3<br/>honeypot + rate limit"] --> S2["Layar 2 - Receipt<br/>kode tiket unik + instruksi simpan<br/>ringkasan pengaduan"]
+    S2 --> S3["Layar 3 - Lacak Status<br/>kode tiket + verifikasi kontak<br/>timeline sederhana + balasan terbatas<br/>polling 60 detik"]
+    S1 --> M["Antrean moderasi<br/>pending_verification"]
+    M -->|"Verifikasi (super_admin / supervisor)"| AL["Alur tiket internal sesuai PRD"]
+    M -->|"Tolak Spam"| SP["rejected_spam"]
+```
+
+#### E1. Layar 1 — Form Pengaduan Publik — Route `/pengaduan`
+
+- **Isi field:** identitas siswa (nama + **kelas**, NIS opsional [ASUMSI — PRD hanya mensyaratkan nama + kelas]), **kontak** (email/WhatsApp), **judul**, **deskripsi**, **lampiran maksimal 3 file** (jpg/jpeg/png/webp ≤5 MB; pdf/docx/xlsx ≤10 MB); **honeypot** tersembunyi (tidak terlihat, bukan `display:none` murni [ASUMSI] agar bot sederhana terdeteksi).
+- **Pesan error yang wajib jelas:**
+  - Validasi field (wajib, format kontak, ukuran/tipe file, jumlah file).
+  - **Rate limit** [ASUMSI: per IP 3/jam & 15/hari, honeypot] — pesan contoh: *"Terlalu banyak pengaduan dari jaringan Anda. Coba lagi dalam [waktu]."* dengan hitung mundur, tanpa mengubah token warna.
+- **Komponen:** input/textarea `rounded-xl` (fokus `#93c5fd`), `ConfirmDialog` (batal), pesan error teks `#0f172a` dengan aksen `#2563eb`.
+- **Aksi:** **Kirim Pengaduan** (`#2563eb`) → menuju Layar 2.
+
+#### E2. Layar 2 — Receipt (Bukti & Kode Tiket) — Route `/pengaduan/terkirim`
+
+- **Isi:** **kode tiket unik** ditampilkan besar dan kontras (`#0f172a`), instruksi **simpan/screenshot kode** untuk pelacakan, ringkasan (judul, waktu submit, kontak, jumlah lampiran), estimasi langkah berikutnya (verifikasi admin) tanpa menampilkan SLA.
+- **Komponen:** kartu `#ffffff` `rounded-2xl`, tombol **Salin Kode** [ASUMSI], `StatusBadge` `PENDING_VERIFICATION`.
+- **Aksi:** **Lacak Status** (menuju Layar 3), **Buat Pengaduan Lain**.
+
+#### E3. Layar 3 — Lacak Status — Route `/lacak`
+
+- **Isi:**
+  - Form verifikasi: **kode tiket** + **kontak** (cocokkan dengan data submit) → baru isi tampil.
+  - **Timeline status sederhana** (`TimelineStatus`, subset label yang relevan untuk tamu) — **tanpa SLA, tanpa Internal Note, tanpa data internal** (teknisi, divisi, catatan audit).
+  - **Ringkasan balasan terbatas:** hanya balasan publik dari petugas; pesan `is_internal` tidak pernah ikut dikirim [ASUMSI: proteksi dilakukan di server, bukan hanya UI].
+  - **Kotak balasan terbatas:** tamu dapat membalas pada tiket terverifikasi; jumlah pesan/balasan dibatasi [ASUMSI: maksimal 5 balasan per tiket agar sesuai semangat pembatasan anti-spam].
+  - **Polling ±60 detik** [ASUMSI] dengan indikator terakhir diperbarui ("Diperbarui 12:33") — tanpa WebSocket.
+- **Komponen:** `TimelineStatus`, `StatusBadge`, `EmptyState`, input fokus `#93c5fd`.
+- **Aksi:** verifikasi kode, kirim balasan terbatas, muat ulang manual.
+
+#### E4. Catatan Moderasi
+
+Tiket hasil submit tamu **selalu** masuk berstatus `PENDING_VERIFICATION` dan muncul di antrean moderasi **super_admin / supervisor** (Bagian A2/B2). Tiket baru tampil bagi internal hanya setelah **Verifikasi**; **Tolak Spam** menghasilkan `REJECTED_SPAM` dan menyembunyikannya dari pelacak publik [ASUMSI perilaku tampil setelah ditolak]: alasan — kontrak tidak merinci tampilan tiket ditolak pada Layar 3; keputusan paling konservatif adalah tidak menampilkan detail internal ke publik.
 
 ---
 
-## 4. Panduan Penggunaan untuk AI Coding Agent
+## 4. Komponen Reusable
 
-Saat meminta AI _coding agent_ membangun halaman atau komponen Vue 3:
+Aturan struktural: **pisahkan _layout_ dari logika _state_ (Pinia) serta _query/mutation_ (Apollo)** — komponen di bawah menerima data & callback sebagai props/slot dan tidak memanggil GraphQL langsung, agar mudah diuji dan dipakai ulang. Setiap komponen **wajib dipakai di ≥2 halaman**.
 
-1. Referensikan file ini (`@docs/UI_SPECIFICATION.md`) beserta gambar _mockup_ hasil Stitch yang bersangkutan.
-2. Pastikan seluruh warna, _border-radius_ (`rounded-2xl` untuk _card_, `rounded-xl` untuk tombol/input), dan proporsi _grid_ mengikuti aturan pada **Bagian 1** dan **Bagian 2**.
-3. Pisahkan _layout_ dan komponen UI dari logika _state_ (Pinia) serta _query/mutation_ GraphQL agar mudah dihubungkan dengan Laravel Lighthouse dan Laravel Reverb.
+| # | Komponen         | Tanggung jawab & perilaku kunci                                                                                                                                                                                                                                                              | Dipakai di (≥2 halaman)                                                                                          |
+| :- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| 1 | `MetricCard`     | Kartu statistik: angka tebal `#0f172a`, label, keterangan tren, _icon badge_ bulat `#e0f2fe`; permukaan `#ffffff` `rounded-2xl`.                                                                                                                                                              | Dashboard super_admin, supervisor, technician, requester                                                          |
+| 2 | `StatusBadge`    | Badge untuk **11 status** dari tabel lookup (tabel peta warna di bawah); prop `status` saja — label & warna terpusat.                                                                                                                                                                                      | Semua halaman daftar & detail tiket                                                                              |
+| 3 | `PriorityBadge`  | Badge 4 prioritas (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) — tabel peta di bawah.                                                                                                                                                                                                                | Daftar tiket semua role, form buat tiket, kebijakan SLA                                                          |
+| 4 | `SlaCountdown`   | Hitung mundur _response/resolution_; **pause** saat `PENDING`/`PENDING_VERIFICATION` (label "Dijeda"); warna: aman `#2563eb`, mendekati limit `#3b82f6`, lewat limit = **badge merah**; angka memakai _font_ tabular [ASUMSI] agar tidak "goyang".                                              | Dashboard supervisor, manajemen tiket, monitoring SLA, detail tiket                                               |
+| 5 | `TicketFilterBar`| _Search_ + filter `status`, `prioritas`, `kategori`, `rentang tanggal`; **debounce** pencarian **300 ms** [ASUMSI]; tombol reset; dapat dipakai sebagai _toolbar_ tabel non-tiket (master data, audit log).                                                                                      | My Tickets, daftar tugas, manajemen tiket, master data, audit log                                                 |
+| 6 | `ChatBox`        | Satu ruang per tiket (channel `ticket.{id}`); _bubble_ masuk `#f1f5f9`/teks `#0f172a`, keluar `#2563eb`/teks putih; mode **Internal Note** `#e0f2fe` + aksen `#2563eb`; _typing indicator_ "Sedang mengetik..."; _read receipts_; lampiran ≤5 file/pesan (jpg/jpeg/png/webp ≤5 MB; pdf/docx/xlsx ≤10 MB); input `rounded-xl` fokus `#93c5fd`. | Detail tiket technician, detail tiket requester, (admin bila ada akses)                                            |
+| 7 | `InternalNoteBadge` | Label kecil `#e0f2fe` + teks/aksen `#2563eb` bertuliskan "Internal Note"; dirender **hanya** untuk pesan `is_internal` pada role berwenang.                                                                                                                                                 | ChatBox (mode internal), detail tiket technician                                                                  |
+| 8 | `TimelineStatus` | Linimasa status: simpul aktif `#2563eb`, selesai `#93c5fd`/`#e0f2fe`, label status memakai `StatusBadge`; mode "sederhana" untuk tamu (tanpa info internal).                                                                                                                                  | Detail tiket requester/technician, layar Lacak Status, detail moderasi                                             |
+| 9 | `CalendarSchedule` | Tampilan **daftar** jadwal + **peringatan bentrok** (teknisi/ruangan/jam KBM) sebagai banner `#e0f2fe` aksen `#2563eb`; tanpa grid drag-drop di versi awal.                                                                                                                                    | Kalender penjadwalan supervisor, jadwal pengerjaan technician                                                     |
+| 10| `AssetPicker`    | Dropdown/pencarian aset (kode, nama, ruangan) dengan `EmptyState`; hanya menampilkan aset aktif [ASUMSI].                                                                                                                                                                                     | Form buat tiket, log perbaikan aset, detail tiket                                                                 |
+| 11| `RoomPicker`     | Pilihan ruangan (kode, nama, gedung) dengan `EmptyState`.                                                                                                                                                                                                                                    | Form buat tiket, jadwal pengerjaan, master data                                                                   |
+| 12| `NotificationBell` | Lonceng dengan _badge_ jumlah notifikasi belum dibaca (`#2563eb`); panel daftar notifikasi in-app (status berubah, ditugaskan, pesan baru); menandai sudah dibaca.                                                                                                                            | Top header semua role internal                                                                                    |
+| 13| `EmptyState`     | Ilustrasi/ikon + pesan + aksi sekunder; memakai token `#e0f2fe`/`#2563eb` tanpa warna baru.                                                                                                                                                                                                  | Semua halaman daftar                                                                                              |
+| 14| `ConfirmDialog`  | Modal `#ffffff` `rounded-2xl` atas latar `#0f172a` (alpha); konfirmasi aksi destruktif/status; fokus terkunci di dialog; tombol utama `#2563eb`.                                                                                                                                             | Moderasi, manajemen tiket, master data, hapus jadwal                                                              |
+| 15| `CsatRating`     | Rating bintang 1–5 saat status `RESOLVED`; bintang terpilih `#2563eb`, kosong `#93c5fd`; sekali kirim [ASUMSI]; menampilkan pesan terima kasih setelah submit.                                                                                                                                | Detail tiket requester, ringkasan CSAT (dasar versi awal)                                                          |
+
+### 4.1 Peta Warna `StatusBadge` (11 status)
+
+Variasi antar-status **biru** dibedakan lewat gaya (solid/tint/outline) dan ikon — bukan warna baru.
+
+| Status                | Label                | Gaya badge                                                                                     |
+| :-------------------- | :------------------- | :--------------------------------------------------------------------------------------------- |
+| `PENDING_VERIFICATION`| Pending Verification | Tint: bg `#e0f2fe`, teks `#2563eb`                                                            |
+| `OPEN`                | Open                 | Outline: bg `#ffffff`, border `#93c5fd`, teks `#2563eb`                                        |
+| `ASSIGNED`            | Assigned             | Tint: bg `#e0f2fe`, teks `#2563eb` + ikon                                                       |
+| `SCHEDULED`           | Scheduled            | Tint + border: bg `#e0f2fe`, border `#93c5fd`, teks `#2563eb`                                   |
+| `IN_PROGRESS`         | In Progress          | Solid: bg `#2563eb`, teks `#ffffff`                                                             |
+| `PENDING`             | Pending              | Netral: bg `#f1f5f9`, border `#93c5fd`, teks `#0f172a`                                          |
+| `ESCALATED`           | Escalated            | **Merah sekunder** [ASUMSI]                                                                     |
+| `RESOLVED`            | Resolved             | **Hijau sekunder** [ASUMSI]                                                                     |
+| `CLOSED`              | Closed               | **Hijau sekunder, gaya outline** [ASUMSI]                                                       |
+| `REOPENED`            | Reopened             | Outline `#93c5fd`/`#2563eb` + ikon refresh (pembeda dari `OPEN`)                                 |
+| `REJECTED_SPAM`       | Rejected-Spam        | **Merah sekunder** [ASUMSI]                                                                     |
+
+> Merah/hijau sekunder hanya untuk badge status & SLA (Bagian 1.3); hex pastinya dipilih sekali di variabel Tailwind dan tidak dipakai di elemen lain [ASUMSI].
+
+### 4.2 Peta Warna `PriorityBadge` (4 prioritas)
+
+| Prioritas  | Gaya badge                                          |
+| :--------- | :-------------------------------------------------- |
+| `LOW`      | Netral: bg `#f1f5f9`, teks `#0f172a`                |
+| `MEDIUM`   | Tint: bg `#e0f2fe`, teks `#2563eb`                  |
+| `HIGH`     | Solid: bg `#2563eb`, teks `#ffffff`                 |
+| `CRITICAL` | **Merah sekunder** [ASUMSI] (lihat Bagian 1.3 butir 4) |
+
+---
+
+## 5. Perilaku Real-Time & Notifikasi
+
+1. **Chat real-time:** pesan masuk tampil **< 1 detik tanpa reload** melalui channel `ticket.{id}` (Laravel Reverb + Laravel Echo pada _frontend_); _bubble_ baru ditambahkan optimistis lalu direkonsiliasi dengan Apollo cache.
+2. **Typing indicator & read receipts** hidup dalam `ChatBox` (label "Sedang mengetik..." dan status terbaca per pesan).
+3. **Notifikasi in-app:** setiap perubahan status, penugasan (assign/reassign), dan pesan baru memicu **toast** (bottom-right, kartu `#ffffff` `rounded-2xl`) **dan** penambahan badge pada `NotificationBell` (`#2563eb`).
+4. **Daftar tiket _live_:** perubahan status tiket ter-update pada daftar/tabel yang sedang terbuka tanpa _refresh_ (event Reverb/Echo yang memperbarui cache Apollo).
+5. **Status SLA** pada `SlaCountdown` diperbarui berkala; saat masuk kondisi _overdue_, badge merah muncul langsung + notifikasi in-app.
+6. **Versi awal = in-app saja.** **Browser push** baru di **Increment 5** (future work) [ASUMSI]: alasan — kontrak menetapkan notifikasi in-app dulu, push browser diinkremen terakhir.
+7. **Portal tamu tanpa WebSocket:** pembaruan via **polling ±60 detik** pada Layar 3 [ASUMSI].
+
+---
+
+## 6. Responsif & Aksesibilitas
+
+### 6.1 Breakpoint
+
+| Kondisi        | Perilaku                                                                                                                                                                     |
+| :------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Laptop ≥1280px** | _Sidebar_ `240px` tetap; detail tiket memakai grid **±65% : ±35%**; tabel tampil penuh.                                                                                   |
+| **<1024px** [ASUMSI] | _Sidebar_ berubah menjadi **drawer** (tombol hamburger, latar `#0f172a`, item aktif tetap `#2563eb`); alasan — lebar 1280 ke bawah sudah terlalu sempit untuk 240px + konten. |
+| **Mobile ≥375px**   | **Tabel berubah menjadi kartu** (`#ffffff` `rounded-2xl`, label field sebagai pengganti header kolom); grid detail tiket menjadi satu kolom (chat dulu, panel ringkasan menyusul); tombol aksi utama selebar penuh. |
+
+### 6.2 Aksesibilitas
+
+1. **Kontras teks:** teks `#0f172a` di atas `#ffffff`/`#f1f5f9`; teks `#ffffff` di atas `#2563eb`. `#93c5fd` **hanya** untuk border/aksen — bukan teks utama di atas putih (kontras rendah) [ASUMSI].
+2. **Label form:** setiap input punya `<label>` terhubung (`for`/`id`); pesan error terhubung via `aria-describedby` dan ditampilkan dengan teks `#0f172a` + aksen `#2563eb` (bukan warna saja sebagai satu-satunya penanda).
+3. **Fokus:** indikator fokus input/tombol memakai `#93c5fd` (ring/garis) dan tidak pernah dihapus.
+4. **Navigasi keyboard:** menu _sidebar_, tabel (baris dapat diakses), modal `ConfirmDialog` (fokus terkunci, Esc menutup), dan `CsatRating` (panah kiri/kanan untuk bintang).
+5. **Dinamis:** toast & _typing indicator_ memakai region `aria-live`; ikon lonceng punya label "Notifikasi (n belum dibaca)".
+6. **Gambar/lampiran:** teks alternatif berasal dari judul file; preview gambar `jpg/jpeg/png/webp` ditampilkan sebelum kirim dengan progres `#3b82f6`.
+
+---
+
+## 7. Panduan untuk AI Coding Agent
+
+Saat meminta AI _coding agent_ membangun halaman/komponen Vue 3:
+
+1. **Rujukan wajib:** file ini (`docs/UI_SPECIFICATION.md`) beserta gambar _mockup_ (mis. hasil Stitch) yang bersangkutan; untuk logika di luar UI (state machine, kontrak GraphQL, skema tabel) rujuk `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DATABASE.md` — **jangan mengarang di luar kontrak**.
+2. **Warna:** hanya 7 token Bagian 1 (+ merah/hijau sekunder **terbatas** untuk badge status/SLA sesuai Bagian 1.3). **Jangan menambah warna baru**, jangan mengganti hex, jangan membuat nuansa biru/abu lain — variasi hanya lewat opasitas token yang ada.
+3. **Radius & proporsi:** `rounded-2xl` untuk kartu/modal/tabel, `rounded-xl` untuk tombol/input/tab, _sidebar_ `240px`, detail tiket ±65% chat / ±35% panel kanan.
+4. **Pisahkan _layout_ dari logika:** komponen presentasional menerima props/slot; `query`/`mutation` Apollo dan listener Reverb/Echo dan _state_ Pinia berada di `composables`/`stores`, bukan di dalam komponen tampilan. Komponen tetap reusable di ≥2 halaman.
+5. **Kontrak kanonikal:** 4 role internal + tamu publik; **11 status** dan **4 prioritas** kode lookup tidak boleh ditambah/diubah tanpa revisi kontrak; label badge sesuai tabel Bagian 4.1/4.2; portal tamu 3 layar tanpa SLA/internal note; chat satu ruang per tiket dengan mode Internal Note.
+6. **Keamanan UI:** pesan `is_internal` tidak boleh dirender untuk requester/tamu — dan penyembunyian dilakukan di server, bukan hanya lewat `v-if`.
+7. **Rute & aksi:** ikuti rute default Bagian 2.3; aksi status mengikuti _state machine_ `docs/PRD.md`. Bila menemukan celah keputusan yang belum ditetapkan pengguna, **tandai [ASUMSI] + alasan** — jangan memutuskan sendiri diam-diam.
+8. **Inkremen:** patuhi pembatasan versi awal vs future work (in-app notifikasi dulu, kalender daftar dulu, 1 rekap analytics + 1 template PDF, audit/CSAT/riwayat aset versi dasar) agar lingkup Increment 1–5 tetap terkendali.
