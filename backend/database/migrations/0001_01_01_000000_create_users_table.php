@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
-            $table->string('role_code', 30)->default('REQUESTER');
+            $table->string('role_code', 30);
             $table->string('division_code', 30)->nullable();
             $table->string('avatar_url')->nullable();
             $table->rememberToken();
