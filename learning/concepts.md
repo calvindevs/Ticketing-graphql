@@ -2,9 +2,16 @@
 
 Record durable understanding, not every definition encountered.
 
-## YYYY-MM-DD: Concept
+## 2026-12-07: Rotasi token CSRF setelah login
 
-- **Learner's explanation:**
-- **Corrected understanding:**
-- **Example:**
-- **Related concepts:**
+- **Learner's explanation:** Token XSRF berubah setelah login; kalau dibaca sekali di luar fungsi dan disimpan global, request pertama setelah login kena 419.
+- **Corrected understanding:** Sudah benar. Konsekuensi desain: baca cookie **per request** (di dalam `setContext` Apollo), bukan sekali saat modul dimuat.
+- **Example:** `setContext((_op, { headers }) => { const token = readCookie('XSRF-TOKEN'); ... })`
+- **Related concepts:** session fixation, `ensureCsrfCookie()` sebelum POST, Sanctum stateful SPA, `credentials: 'include'`.
+
+## 2026-12-07: Default kolom DB menyembunyikan bug aplikasi
+
+- **Learner's explanation:** Test registrasi tetap lulus walau baris `role_code` dikomentari, karena kolom punya `default('REQUESTER')`.
+- **Corrected understanding:** Aturan bisnis tidak boleh bergantung pada default kolom; hapus default, isi eksplisit di aplikasi, lalu test baru bisa membedakan.
+- **Example:** Dengan default, insert sukses walau `CreateNewUser` lupa set role. Tanpa default, insert gagal → test merah.
+- **Related concepts:** migration `->default()`, NOT NULL + FK, test yang harus bisa gagal (falsifiable), D27.
