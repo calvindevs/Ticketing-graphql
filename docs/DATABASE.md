@@ -99,7 +99,7 @@ erDiagram
 | `name` | `VARCHAR(100)` | Nama lengkap. |
 | `email` | `VARCHAR(255)` | Unique; dipakai login dan pencocokan `otp_tokens`. |
 | `password` | `VARCHAR(255)` | Hash bcrypt; wajib untuk akun internal. |
-| `role_code` | `VARCHAR(30)` FK → `roles.code` | 3 role internal (`SUPER_ADMIN`, `TECHNICIAN`, `REQUESTER`); default `REQUESTER`. Otorisasi tetap di Policy kode (§2.16.2). |
+| `role_code` | `VARCHAR(30)` FK → `roles.code` | 3 role internal (`SUPER_ADMIN`, `TECHNICIAN`, `REQUESTER`); **tanpa default kolom** — registrasi menetapkan `REQUESTER` secara eksplisit (D27). Otorisasi tetap di Policy kode (§2.16.2). |
 | `division_code` | `VARCHAR(30)` NULL FK → `divisions.code` | Divisi/unit kerja (nilai yang diharapkan `IT_SUPPORT` / `SARPAS`); **satu kolom** (keputusan D21). |
 | `avatar_url` | `VARCHAR(255)` NULL | URL foto profil. |
 | `email_verified_at` | `DATETIME` NULL | Waktu email terverifikasi (link bertanda tangan). NULL = belum terverifikasi; boleh login tetapi **tidak boleh membuat tiket** (gerbang policy `createTicket`, keputusan D13). |
@@ -685,14 +685,16 @@ Skema lama (dokumentasi: `docs/archive/DATABASE-v1.md`) berisi 6 tabel inti: `us
 
 | Aspek | Skema lama | Skema target | Tindakan |
 | :--- | :--- | :--- | :--- |
-| Role `users.role` | 3: `user`, `admin`, `agent` | 3: `SUPER_ADMIN`, `TECHNICIAN`, `REQUESTER` (tabel `roles`, §2.16.2) | **Migrasi ke tabel lookup + seeder:** baris `roles` disisipi seeder idempotent, lalu `users.role_code` di-backfill: `user` → `REQUESTER`, `agent` → `TECHNICIAN`, `admin` → `SUPER_ADMIN`. Role `SUPERVISOR` tidak dipakai pada versi ini. |
-| Status tiket | 5: `open`, `in_progress`, `pending_review`, `resolved`, `closed` | 11 status di `ticket_statuses` (§2.16.3), kode UPPER_SNAKE | **Migrasi ke tabel lookup + seeder:** `ticket_statuses` + `status_transitions` diisi seeder, `tickets.status_code` di-backfill sesuai §6.1. |
-| Prioritas | 3: `low`, `medium`, `high` | 4: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` (tabel `priorities`, §2.16.5) | **Migrasi ke tabel lookup + seeder:** sisipkan `CRITICAL` lewat seeder `priorities`; data lama tidak berubah. |
-| Ruang chat | `conversations` (2 tipe `user_admin` / `agent_admin`) | **Tabel `conversations` dihapus** — satu ruang per tiket + `messages.is_internal` | Merge & migrasi pesan (di bawah). |
-| Milestone | `ticket_milestones` | **Tidak dimigrasikan pada versi ini** | Tabel tidak dibuat; data lama **diarsipkan** (keputusan final, Q2). |
-| Kolom tiket | `admin_id`, `agent_id` | `assigned_to`, `triaged_by`, + kolom SLA/tamu/CSAT | Backfill & rename. |
+| Role `users.role` | 3: `user`, `admin`, `agent` | 3: `SUPER_ADMIN`, `TECHNICIAN`, `REQUESTER` (tabel `roles`, §2.16.2) | **Ganti total + seeder:** baris `roles` disisipi seeder idempotent; `users` dibuat ulang dengan `role_code`. Pemetaan `user`→`REQUESTER`, `agent`→`TECHNICIAN`, `admin`→`SUPER_ADMIN` hanya referensi konseptual (D25, tanpa backfill). Role `SUPERVISOR` tidak dipakai pada versi ini. |
+| Status tiket | 5: `open`, `in_progress`, `pending_review`, `resolved`, `closed` | 11 status di `ticket_statuses` (§2.16.3), kode UPPER_SNAKE | **Ganti total + seeder:** `ticket_statuses` + `status_transitions` diisi seeder; `tickets` dibuat baru dengan `status_code`. Tidak ada backfill data lama (D25). |
+| Prioritas | 3: `low`, `medium`, `high` | 4: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` (tabel `priorities`, §2.16.5) | **Seeding `priorities`** (4 nilai); tiket lama tidak dipertahankan (D25). |
+| Ruang chat | `conversations` (2 tipe `user_admin` / `agent_admin`) | **Tabel `conversations` dihapus** — satu ruang per tiket + `messages.is_internal` | Tabel dihapus; `messages` dibuat baru (D25), tanpa penyalinan percakapan lama. |
+| Milestone | `ticket_milestones` | **Tidak dimigrasikan pada versi ini** | Tabel tidak dibuat; data lama tidak dipertahankan (D25). |
+| Kolom tiket | `admin_id`, `agent_id` | `assigned_to`, `triaged_by`, + kolom SLA/tamu/CSAT | Skema baru langsung (bukan rename/backfill data lama — D25). |
 
-### 6.1 Pemetaan status 5 → 11
+### 6.1 Pemetaan status 5 → 11 (referensi konseptual)
+
+> **D25 — ganti total:** pemetaan ini **tidak dijalankan** sebagai migrasi data. Tabel `tickets` dibuat ulang dari nol; bagian ini disimpan hanya sebagai rujukan bila data lama kelak perlu dipindahkan.
 
 Nilai lama (lowercase, enum) dipetakan ke `code` baru di `ticket_statuses` (UPPER_SNAKE_CASE):
 
@@ -709,6 +711,8 @@ Nilai lama (lowercase, enum) dipetakan ke `code` baru di `ticket_statuses` (UPPE
 
 Dulu: dua ruang per tiket (`user_admin` untuk pengguna↔admin, `agent_admin` antar-petugas). Sekarang: **satu ruang per tiket**, dengan penanda `messages.is_internal`.
 
+> **Catatan D25 (ganti total):** penyalinan data lama **tidak dijalankan** pada proyek ini. Pemetaan di bawah hanya referensi konseptual bila kelak data lama perlu dipindahkan.
+
 * Pesan dari `conversation` bertipe `user_admin` → `is_internal = false` (terlihat sampai ke tamu).
 * Pesan dari `conversation` bertipe `agent_admin` → `is_internal = true` (Internal Note).
 * `conversation_id` lama dipakai sebagai kunci batching saat menyalin ke `messages` baru, lalu kolom `conversation_id` dan tabel `conversations` dihapus.
@@ -719,28 +723,29 @@ Tabel inti: `rooms`, `categories`, `assets`, `asset_logs`, `sla_policies`, `tick
 
 Tabel lookup (§2.16): `roles`, `ticket_statuses`, `status_transitions`, `priorities`, `asset_conditions`, `asset_statuses`, `divisions`, `notification_types`, `audit_actions`, `asset_log_actions`, `rejection_reasons`, `file_types`, `ticket_sources`, `ticket_schedule_statuses`, `escalation_levels` — seluruhnya **diisi seeder idempotent** sesuai `docs/LOOKUP_REFERENCE.md` §3 (bukan migrasi data lama).
 
-### 6.4 Strategi migrasi data — seeding ulang vs backfill [ASUMSI]
+### 6.4 Strategi migrasi data — ganti total (D25)
 
 | Kelompok data | Strategi | Alasan |
 | :--- | :--- | :--- |
 | Master data baru (`rooms`, `categories`, `sla_policies`, `kbm_slots`) + **15 tabel lookup** | **Seeding ulang** (seeder deterministik, idempotent) | Data rujukan buatan sendiri, volume kecil, tidak ada riwayat yang harus dipertahankan. Isi lookup mengikuti `docs/LOOKUP_REFERENCE.md` §3. |
-| Data transaksi (`users`, `tickets`, `messages`, + `attachments` bila ada) | **Backfill** (satu kali, idempoten) | Riwayat tiket dan percakapan harus utuh untuk laporan. |
-| `ticket_milestones` | **Ditahan** — tidak dimigrasikan sampai §7 terjawab | Modul milestone tidak ada di spesifikasi baru; memindahkan data ke tabel yang tidak ada berarti kehilangan riwayat. |
+| Data transaksi (`users`, `tickets`, `messages`, + `attachments`) | **Tidak dipertahankan (D25)** — dump/arsip bila perlu, lalu dibuat ulang dari seeder | Keputusan pengguna 2026-12-06: skema diganti total, bukan backfill. |
+| `ticket_milestones` | **Tidak dimigrasikan**; data lama tidak dipertahankan (D25, Q2) | Modul milestone tidak ada di spesifikasi baru. |
 | `notifications` | Tidak ada data lama (tabel lama belum pernah dibuat) | Tabel dibuat baru. |
 
-**Pola ekspansi–kontraksi (expand–contract)** dipakai agar migrasi dapat dijalankan tanpa downtime:
+**Alur ganti total:**
 
 ```mermaid
 flowchart LR
-    A[Expand: buat tabel baru<br/>dan kolom baru nullable] --> B[Backfill: salin data lama<br/>dengan pemetaan §6.1-§6.2]
-    B --> C[Verify: cocokkan jumlah baris<br/>dan sampling data]
-    C --> D[Contract: hapus kolom/tabel lama<br/>dan tambahkan constraint final]
-    D --> E[Seed: master data baru<br/>rooms, categories, lookup 15 tabel]
+    A[Arsipkan/dump DB lama<br/>bila masih dibutuhkan] --> B[Migrasi v1 dipensiunkan<br/>dari jalur migrate:fresh]
+    B --> C[Buat set migrasi v2<br/>15 lookup → 15 inti]
+    C --> D[Seed deterministik<br/>lookup + master data]
+    D --> E[migrate:fresh --seed<br/>menghasilkan skema target murni]
+    E --> F[Verifikasi jumlah baris<br/>dan validasi schema GraphQL]
 ```
 
 * Urutan pembuatan tabel mengikuti dependensi FK: **15 tabel lookup** → `users` → `rooms`/`categories` → `assets` → `tickets` → (`asset_logs`, `ticket_schedules`, `messages`, `attachments`) → (`notifications`, `otp_tokens`, `audit_logs`, `push_subscriptions`).
-* Migration lama (`conversations`, `ticket_milestones`) tetap ada di riwayat migrasi tetapi tidak dijalankan ulang pada instalasi baru (`migrate:fresh` menghasilkan skema target murni).
-* Pada lingkungan uji, seed data baru dibuat ulang sepenuhnya (`migrate:fresh --seed`) karena volume riwayat tidak diperlukan.
+* Migration lama (`tickets`, `ticket_milestones`, `conversations`, `messages`) **dipensiunkan** dan tidak menghasilkan tabel pada `migrate:fresh`.
+* Seluruh data baru dibuat ulang dari seeder (`migrate:fresh --seed`); tidak ada langkah backfill.
 
 ---
 

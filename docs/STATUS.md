@@ -3,22 +3,22 @@
 > **Tujuan:** menjawab "kita di mana, langkah berikutnya apa?" dalam waktu kurang dari satu menit.
 > **Aturan agent:** baca file ini *sebelum* mulai kerja. Perbarui dalam **commit yang sama** dengan perubahan yang mengubah kondisi di bawah.
 > **Handoff:** sebelum berhenti, tulis ulang **§7 Session Handoff** — itu cara agent berikutnya (OpenCode atau Antigravity) melanjutkan.
-> **Terakhir diperbarui:** 2026-12-06
+> **Terakhir diperbarui:** 2026-12-07
 
 ---
 
 ## 1. Fase Saat Ini
 
-Spesifikasi sistem enterprise **v2.1** (3 role internal, auth bertahap 1A–1E, eskalasi satu level) **selesai diselaraskan dan seluruh keputusan terbuka sudah dikonfirmasi pengguna (2026-12-06)** pada branch `docs/enterprise-spec-v2`. Posisi: **dokumentasi v2.1 siap di-PR.** Implementasi v2.1 belum dinyatakan selesai; working tree memuat perubahan kode GraphQL yang belum di-commit dan belum diaudit kesesuaiannya dengan spesifikasi. Jangan menyimpulkan status implementasi dari keberadaan berkas saja.
+Spesifikasi **v2.1** sudah final (2026-12-06). Pengerjaan memakai **vertical slice** (D26): auth 1A dikerjakan utuh dari backend ke UI. Backend 1A ada di `main` lewat PR #7 (`f01de67`); perbaikan registrasi lewat PR #8 (`fda4f69`). Frontend 1A sedang dikerjakan pada branch `feature/auth-vertical-1a-ui` — dependency, proxy Vite, token Tailwind, helper CSRF, query `me`, dan Apollo client sudah ada; auth store, router/guard, dan halaman belum. Jangan menyimpulkan status dari keberadaan berkas saja — baca §2.
 
 | Fase | Cakupan | Status |
 | :--- | :--- | :--- |
 | **Spesifikasi v2.1** | PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPECIFICATION, LOOKUP_REFERENCE, STATUS | ✅ Diselaraskan & dikonfirmasi (2026-12-06) |
-| **Persiapan (15 jam)** | Lingkungan, pipeline codegen, pemahaman skema | ⚪ Belum dimulai |
-| **Increment 1A–1E (45 jam)** | Auth bertahap (register/login → reset → verifikasi email → OTP) + master data + RBAC 3 role | ⚪ Belum dimulai |
+| **Persiapan (15 jam)** | Lingkungan, pemahaman skema, fondasi frontend | ✅ Selesai (2026-12-07): skema **ganti total** (D25) diterapkan, lookup awal + auth backend 1A di `main`, dependency frontend terpasang |
+| **Increment 1A–1E (45 jam)** | Auth bertahap (register/login → reset → verifikasi email → OTP) + master data + RBAC 3 role | 🔵 Berjalan: **1A backend selesai**, frontend 1A in progress; 1B–1E belum |
 | **Increment 2–5** | Inti tiket/SLA/chat → jadwal/audit → portal tamu → polishing | ⚪ Belum dimulai |
 
-**Kode yang ada saat ini** berasal dari sistem versi lama (hari 1–3 roadmap 26 hari) dan **sebagian sudah tidak sesuai** dengan spesifikasi v2.1 — lihat §3.
+**Kode yang ada saat ini** adalah fondasi v2: skema v1 sudah dipensiunkan (D25), dan auth 1A backend sudah terverifikasi. Sisa gap ada di §3.
 
 ---
 
@@ -30,12 +30,13 @@ Spesifikasi sistem enterprise **v2.1** (3 role internal, auth bertahap 1A–1E, 
 | :--- | :--- |
 | Framework | Laravel 12, PHP ^8.2, terpasang & berjalan |
 | GraphQL | `nuwave/lighthouse` ^6.74 + `mll-lab/laravel-graphiql`; route `/graphql` & `/graphiql` terdaftar |
-| Schema | `graphql/schema.graphql` — dasar `User`/`me`; **ada perubahan tak ter-commit** untuk Conversation/Message/Ticket/TicketMilestone/User (kerja sesi lain, JANGAN disentuh di branch dokumentasi) |
+| Schema | ✅ `graphql/schema.graphql` + `graphql/User/schema.graphql`: tipe `User`, `Role`, `Division`, query `me` (role sebagai objek lookup); `lighthouse:validate-schema` **valid**. Tipe v1 Conversation/Message/Ticket/TicketMilestone sudah dihapus |
 | Auth | ✅ Fortify + Sanctum cookie/session, `'views' => false`, `statefulApi()` — **belum ada OTP email** |
+| Registrasi | ✅ `CreateNewUser` menetapkan `role_code = REQUESTER` secara eksplisit (input client diabaikan); **default kolom `role_code` dihapus**; register JSON → `201` |
 | Real-time | ✅ `laravel/reverb` ^1.0 terpasang & terkonfigurasi; `routes/channels.php` masih default (hanya `App.Models.User.{id}`) — **channel `ticket.{id}` belum ada** |
-| Migrasi | `users`, sesi/otp bawaan, `tickets`, `ticket_milestones`, `conversations`, `messages` (**skema lama 5 status**) — **tabel v2 (rooms, categories, assets, asset_logs, sla_policies, ticket_schedules, kbm_slots, attachments, otp_tokens, audit_logs, push_subscriptions) BELUM ADA** |
-| Model/Seeder | `User`, `Ticket`, `TicketMilestone`, `Conversation`, `Message` + factory & seeder (skema lama) |
-| Test | `LoginTest` (3 test) + `MeQueryTest` (2 test) — lulus |
+| Migrasi | ✅ `roles` (3), `divisions` (2), `priorities` (4), `users` dengan `role_code` (tanpa default kolom, diisi aplikasi) / `division_code` / `deleted_at` + FK lookup. Migrasi v1 (`tickets`, `ticket_milestones`, `conversations`, `messages`) **dipensiunkan**. Tabel v2 lain (rooms, categories, assets, asset_logs, sla_policies, ticket_schedules, kbm_slots, attachments, otp_tokens, audit_logs, push_subscriptions) **belum ada** |
+| Model/Seeder | `User` (SoftDeletes + relasi `role`/`division`), `Role`, `Division`, `Priority` + seeder idempotent (`Role`, `Division`, `Priority`, `User`). Model v1 (Ticket/Conversation/Message/TicketMilestone) dihapus |
+| Test | `LoginTest` (3) + `RegistrationTest` (2) + `MeQueryTest` (2) + Example (2) — **9 lulus / 30 assertions**; `lighthouse:validate-schema` valid |
 | PDF | ❌ `barryvdh/laravel-dompdf` belum dipasang |
 | Queue | Konfigurasi bawaan; worker produk untuk OTP/notifikasi/PDF belum ada |
 
@@ -43,9 +44,10 @@ Spesifikasi sistem enterprise **v2.1** (3 role internal, auth bertahap 1A–1E, 
 
 | Area | Kondisi |
 | :--- | :--- |
-| Stack | Vue 3.5 + Vite + TypeScript (template awal) |
-| App | `App.vue` masih template HelloWorld |
-| Belum ada | `vue-router`, Pinia, Apollo Client, laravel-echo, Tailwind (di `frontend/`), GraphQL Code Generator, seluruh halaman & komponen |
+| Stack | Vue 3.5 + Vite 8 + TypeScript; dependency terpasang: `vue-router` 4, Pinia, `@apollo/client` 3, `@vue/apollo-composable`, `graphql`, Tailwind 4 (`@tailwindcss/vite`) |
+| Fondasi | ✅ `vite.config.ts` memproksikan `/sanctum`, `/login`, `/logout`, `/register`, `/graphql` ke `127.0.0.1:8000`; `src/style.css` memuat 7 token warna (palette default Tailwind dimatikan); `src/lib/csrf.ts`, `src/lib/apollo.ts`, `src/graphql/me.ts` |
+| App | `App.vue` masih me-render `HelloWorld.vue` (template dikosongkan); belum ada layout/halaman |
+| Belum ada | Pinia auth store, vue-router + guard, halaman Login/Register, layout sidebar/header, dashboard 3 role, GraphQL Code Generator, laravel-echo |
 
 ### Dokumentasi
 
@@ -66,17 +68,19 @@ Spesifikasi sistem enterprise **v2.1** (3 role internal, auth bertahap 1A–1E, 
 
 ## 3. Kesenjangan Spesifikasi vs Kode (jangan menganggap ini sudah bekerja)
 
-Semua di bawah ini **ada di dokumen v2 tetapi belum terverifikasi implementasinya**. Working tree juga memuat perubahan GraphQL yang belum di-commit; perubahan tersebut belum diperiksa dalam pembaruan STATUS ini.
+Semua di bawah ini **ada di dokumen v2 tetapi belum terverifikasi implementasinya**.
+
+> **Status verifikasi 2026-12-07:** `lighthouse:validate-schema` valid; 9 test lulus (30 assertions). Catatan audit lama soal resolver v1 (`ShowTicket`, dll.) **sudah tidak berlaku** karena tipe/resolver v1 telah dihapus.
 
 1. **OTP email 2 langkah** — belum ada tabel `otp_tokens`, endpoint, maupun queue email.
-2. **Skema database v2** — 30 tabel target (15 inti + 15 lookup); skema lama (`conversations`, `ticket_milestones`, enum status 5) belum dimigrasikan.
+2. **Skema database v2** — baru `roles`, `divisions`, `priorities`, `users`; 26 tabel target lain (rooms, categories, assets, asset_logs, sla_policies, ticket_schedules, kbm_slots, attachments, otp_tokens, audit_logs, push_subscriptions, lookup sisanya) belum ada.
 3. **State machine 11 status** — tidak ada validasi transisi server sama sekali (baik lama maupun baru).
-4. **RBAC 3 role** — `users.role` di kode masih enum `user/admin/agent` (3 role lama), belum `SUPER_ADMIN/TECHNICIAN/REQUESTER`; belum ada policy. Role `SUPERVISOR` tidak dipakai.
+4. **RBAC 3 role** — `users.role_code` + relasi `role`/`division` + query `me` sudah ada; **policy/otorisasi per fitur belum ada** (direncanakan 1E).
 5. **SLA & prioritas `critical`** — tabel `sla_policies`, countdown, pause, overdue alert belum ada.
 6. **Chat `ticket.{id}` + Internal Note** — masih desain; channel `ticket.{id}` belum ada.
 7. **Public Guest Portal** — 3 layar, endpoint publik, rate limit, moderasi spam: semua belum ada.
 8. **Penjadwalan & jam KBM, notifikasi in-app, audit log, asset/riwayat, CSAT, analytics/PDF** — belum ada.
-9. **Seluruh frontend** — belum ada satu pun halaman v2.
+9. **Frontend** — fondasi 1A ada (proxy, token Tailwind, CSRF, `me`, Apollo), tetapi **belum ada satu pun halaman/route** v2.
 
 ---
 
@@ -114,6 +118,9 @@ Semua di bawah ini **ada di dokumen v2 tetapi belum terverifikasi implementasiny
 | D22 | **`ticket_number` `TK-YYYYMM-NNN` restart bulanan**; nomor dibuat saat submit tamu (sebelum verifikasi). | ✅ 2026-12-06 |
 | D23 | **Kontrak API**: mutation memakai verba (`startWork`, `pauseTicket`); antrean teknisi hanya `assignedTo = me`; `cancelTicket` memakai `CLOSED` + alasan wajib; perubahan SLA hanya untuk tiket baru (snapshot); codegen preset default Vue/Apollo. | ✅ 2026-12-06 |
 | D24 | **`SlaCountdown` tidak ditampilkan ke `REQUESTER`** (hanya Super Admin/Technician); **`fileTypes` tersedia di skema publik**. | ✅ 2026-12-06 |
+| D25 | **Migrasi skema ganti total**: migrasi v1 (`tickets`, `ticket_milestones`, `conversations`, `messages`) dipensiunkan; dibuat set 30 tabel v2 dari nol lalu `migrate:fresh --seed`; data lama tidak dipertahankan (dump bila perlu). | ✅ 2026-12-06 |
+| D26 | **Pengerjaan vertical slice**: alih-alih membangun semua lookup dulu, setiap sub-inkremen auth dikerjakan utuh `role → users.role_code → `me` GraphQL → Vue UI` dan didemokan sebelum lanjut. `users.role_code` (bukan `role_id`) dan auth via **REST Fortify + query `me`** (bukan mutation auth GraphQL) dikonfirmasi ulang. | ✅ 2026-12-06 |
+| D27 | **`role_code` wajib diisi aplikasi**: default kolom `users.role_code` dihapus; `CreateNewUser` menetapkan `REQUESTER` eksplisit dan mengabaikan `role_code` dari input client. Test registrasi membuktikan input client tidak menaikkan privilege. | ✅ 2026-12-07 |
 
 ### 4.2 Daftar `[ASUMSI]` (Terkonfirmasi 2026-12-06)
 
@@ -174,8 +181,8 @@ Semua asumsi di bawah **dikonfirmasi pengguna pada 2026-12-06** dan menjadi kepu
 
 - [x] **A0** — ✅ 2026-12-06: seluruh asumsi A1–A30 dan Pertanyaan Terbuka §5 dikonfirmasi pengguna (D17–D24).
 - [x] **A1** — Susun ulang seluruh dokumentasi v2 (PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPEC, STATUS) + arsipkan 5 file lama.
-- [ ] **A2** — (Persiapan, 15 jam) Sejajarkan kode existing dengan skema v2: cabang branch `fix/...` untuk migrasi tabel baru, ganti enum `role`, dan rapikan schema GraphQL lama.
-- [ ] **A3** — (Inkremen 1A–1E) Auth bertahap (register/login/logout → reset → verifikasi email → OTP) + RBAC 3 role + master data.
+- [x] **A2** — (Persiapan) Sejajarkan kode existing dengan skema v2. **D26:** vertical slice auth 1A. Backend **sudah di-merge ke `main`**: PR #7 (`f01de67`) untuk `roles`, `divisions`, `priorities`, `users.role_code`, FK lookup, `me`, test hijau; PR #8 (`fda4f69`) untuk `role_code` eksplisit saat register, hapus default kolom, dan `RegistrationTest`.
+- [ ] **A3** — **Inkremen 1A (vertical) — sisa frontend.** Sudah ada: dependency, proxy Vite, 7 token Tailwind, `csrf.ts`, `apollo.ts`, `me.ts` (2026-12-07). Berikutnya: Pinia auth store → vue-router + guard 3 role → halaman Login/Register → layout sidebar/header → dashboard placeholder 3 role. Setelah demo 1A lolos lanjut 1B reset → 1C verifikasi email → 1D OTP.
 - [ ] **A4** — (Inkremen 2) State machine 11 status + SLA + chat `ticket.{id}`.
 - [ ] **A5** — (Inkremen 3) Jadwal, notifikasi, audit, aset, analytics + PDF.
 - [ ] **A6** — (Inkremen 4) Public Guest Portal + moderasi.
@@ -189,12 +196,12 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 
 | Field | Nilai |
 | :--- | :--- |
-| **Agent terakhir** | OpenCode — konfirmasi seluruh keputusan terbuka & asumsi A1–A30, lalu penguncian ke dokumen (2026-12-06) |
-| **Sesi berakhir** | 2026-12-06 — semua pertanyaan §5 terjawab dan A1–A30 dikonfirmasi; dokumentasi dikomit pada branch ini |
-| **Branch** | docs/enterprise-spec-v2 (belum di-merge ke main) |
-| **Tindakan terakhir** | Menambahkan D17–D24 (PENDING teks bebas, SLA 24/7, storage/queue lokal, pesan tamu tanpa akun, divisi satu kolom, nomor tiket bulanan, aturan API, SlaCountdown tersembunyi + `fileTypes` publik) dan menandai seluruh pertanyaan terbuka sebagai terjawab. |
-| **Pekerjaan belum selesai / tak ter-commit** | Perubahan kode yang sudah ada di backend/graphql/schema.graphql, backend/app/Graphql/, dan backend/graphql/ tetap di luar perubahan dokumentasi ini dan tidak disentuh. |
-| **Aksi berikutnya** | Tinjau dan ajukan PR dokumentasi dari branch docs/enterprise-spec-v2; setelah merge, lanjutkan Persiapan (15 jam), lalu demo sub-inkremen 1A sebelum memulai 1B. |
+| **Agent terakhir** | OpenCode — frontend 1A (fondasi) berjalan, tutor mode (pengguna menulis kode) |
+| **Sesi berakhir** | 2026-12-07 — branch `feature/auth-vertical-1a-ui`, `main` = `fda4f69` (PR #7 + #8 merged) |
+| **Branch** | `feature/auth-vertical-1a-ui` (di atas `main`). **Belum di-push, belum ada PR.** Commit yang sudah ada: `86a3b33 chore(frontend): install auth UI dependencies`. |
+| **Tindakan terakhir** | Menulis fondasi frontend 1A bersama pengguna: proxy Vite, 7 token Tailwind, `src/lib/csrf.ts`, `src/lib/apollo.ts`, `src/graphql/me.ts`. `npm run build` lulus di setiap langkah. `docs/STATUS.md` diperbarui (D27, §2, §3, §6). |
+| **Pekerjaan belum selesai / tak ter-commit** | **Tak ter-commit** di branch ini: `frontend/src/style.css`, `frontend/vite.config.ts`, `frontend/src/components/HelloWorld.vue`, `frontend/src/lib/` (baru), `frontend/src/graphql/` (baru), `docs/STATUS.md` (+ `docs/DATABASE.md` ikut ter-stage dari branch docs). Frontend 1A **belum** punya: Pinia auth store, vue-router + guard, halaman Login/Register, layout, dashboard 3 role. Branch `docs/auth-1a-status` masih **belum di-PR/merge** (isinya sekarang juga tersalin di sini). |
+| **Aksi berikutnya** | 1) Commit fondasi frontend + docs di branch ini. 2) Lanjut Pinia auth store (`role` dari query `me`) → router + guard → halaman Login/Register → layout + dashboard placeholder. 3) Demo 1A, lalu 1B reset password. **Jangan kerjakan OTP 1D dulu.** |
 
 Aturan:
 

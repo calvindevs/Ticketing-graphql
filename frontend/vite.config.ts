@@ -1,7 +1,22 @@
-import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import tailwindcss from "@tailwindcss/vite";
+import vue from "@vitejs/plugin-vue";
+import { defineConfig } from "vite";
 
-// https://vite.dev/config/
+const backendTarget = "http://127.0.0.1:8000";
+
+const proxyConfig = {
+  target: backendTarget,
+};
+
 export default defineConfig({
-  plugins: [vue()],
-})
+  plugins: [vue(), tailwindcss()],
+  server: {
+    proxy: {
+      "/sanctum": proxyConfig,
+      "/login": proxyConfig,
+      "/logout": proxyConfig,
+      "/register": proxyConfig,
+      "/graphql": proxyConfig,
+    },
+  },
+});
