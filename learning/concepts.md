@@ -9,6 +9,13 @@ Record durable understanding, not every definition encountered.
 - **Example:** `setContext((_op, { headers }) => { const token = readCookie('XSRF-TOKEN'); ... })`
 - **Related concepts:** session fixation, `ensureCsrfCookie()` sebelum POST, Sanctum stateful SPA, `credentials: 'include'`.
 
+## 2026-12-07: State turunan (`computed`) vs state yang ditulis (`ref`)
+
+- **Learner's explanation:** Saat `user` jadi null, semua nilai ikut kosong otomatis; belum bisa membedakan `false` dari `null`.
+- **Corrected understanding:** `isAuthenticated` bertipe boolean (`user.value !== null` → `false`), sedangkan `roleCode` bertipe `string | null` (→ `null`). Keduanya turunan, jadi tidak pernah di-set manual; cukup ubah `user`.
+- **Example:** Percobaan `count`/`double` di `App.vue`: `double` berubah tanpa kode yang menulisnya, dan `double++` gagal karena `computed value is read only`.
+- **Related concepts:** Pinia setup store, satu sumber kebenaran, `initialized` sebagai penanda "sudah dicek" (bukan bagian dari `user`).
+
 ## 2026-12-07: Default kolom DB menyembunyikan bug aplikasi
 
 - **Learner's explanation:** Test registrasi tetap lulus walau baris `role_code` dikomentari, karena kolom punya `default('REQUESTER')`.

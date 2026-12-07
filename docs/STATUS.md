@@ -46,8 +46,9 @@ Spesifikasi **v2.1** sudah final (2026-12-06). Pengerjaan memakai **vertical sli
 | :--- | :--- |
 | Stack | Vue 3.5 + Vite 8 + TypeScript; dependency terpasang: `vue-router` 4, Pinia, `@apollo/client` 3, `@vue/apollo-composable`, `graphql`, Tailwind 4 (`@tailwindcss/vite`) |
 | Fondasi | ✅ `vite.config.ts` memproksikan `/sanctum`, `/login`, `/logout`, `/register`, `/graphql` ke `127.0.0.1:8000`; `src/style.css` memuat 7 token warna (palette default Tailwind dimatikan); `src/lib/csrf.ts`, `src/lib/apollo.ts`, `src/graphql/me.ts` |
+| Store auth | ✅ `src/stores/auth.ts` (Pinia setup store via `main.ts`): state `user`/`initialized`, computed `isAuthenticated`/`roleCode`, action `fetchMe()` (selalu menutup `initialized` di `finally`). **`login()`/`logout()` belum ditulis** |
 | App | `App.vue` masih me-render `HelloWorld.vue` (template dikosongkan); belum ada layout/halaman |
-| Belum ada | Pinia auth store, vue-router + guard, halaman Login/Register, layout sidebar/header, dashboard 3 role, GraphQL Code Generator, laravel-echo |
+| Belum ada | Action `login`/`logout`, vue-router + guard, halaman Login/Register, layout sidebar/header, dashboard 3 role, GraphQL Code Generator, laravel-echo |
 
 ### Dokumentasi
 
@@ -182,7 +183,7 @@ Semua asumsi di bawah **dikonfirmasi pengguna pada 2026-12-06** dan menjadi kepu
 - [x] **A0** — ✅ 2026-12-06: seluruh asumsi A1–A30 dan Pertanyaan Terbuka §5 dikonfirmasi pengguna (D17–D24).
 - [x] **A1** — Susun ulang seluruh dokumentasi v2 (PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPEC, STATUS) + arsipkan 5 file lama.
 - [x] **A2** — (Persiapan) Sejajarkan kode existing dengan skema v2. **D26:** vertical slice auth 1A. Backend **sudah di-merge ke `main`**: PR #7 (`f01de67`) untuk `roles`, `divisions`, `priorities`, `users.role_code`, FK lookup, `me`, test hijau; PR #8 (`fda4f69`) untuk `role_code` eksplisit saat register, hapus default kolom, dan `RegistrationTest`.
-- [ ] **A3** — **Inkremen 1A (vertical) — sisa frontend.** Sudah ada: dependency, proxy Vite, 7 token Tailwind, `csrf.ts`, `apollo.ts`, `me.ts` (2026-12-07). Berikutnya: Pinia auth store → vue-router + guard 3 role → halaman Login/Register → layout sidebar/header → dashboard placeholder 3 role. Setelah demo 1A lolos lanjut 1B reset → 1C verifikasi email → 1D OTP.
+- [ ] **A3** — **Inkremen 1A (vertical) — sisa frontend.** Sudah ada: dependency, proxy Vite, 7 token Tailwind, `csrf.ts`, `apollo.ts`, `me.ts`, Pinia terpasang, `stores/auth.ts` (`user`, `initialized`, `isAuthenticated`, `roleCode`, `fetchMe`). **Berikutnya: action `login`/`logout` → vue-router + guard (`initialized` menahan redirect) → halaman Login/Register → layout + dashboard placeholder.** Setelah demo 1A lolos lanjut 1B reset → 1C verifikasi email → 1D OTP.
 - [ ] **A4** — (Inkremen 2) State machine 11 status + SLA + chat `ticket.{id}`.
 - [ ] **A5** — (Inkremen 3) Jadwal, notifikasi, audit, aset, analytics + PDF.
 - [ ] **A6** — (Inkremen 4) Public Guest Portal + moderasi.
@@ -196,12 +197,12 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 
 | Field | Nilai |
 | :--- | :--- |
-| **Agent terakhir** | OpenCode — frontend 1A (fondasi) berjalan, tutor mode (pengguna menulis kode) |
-| **Sesi berakhir** | 2026-12-07 — branch `feature/auth-vertical-1a-ui`, `main` = `fda4f69` (PR #7 + #8 merged) |
-| **Branch** | `feature/auth-vertical-1a-ui` (di atas `main`). **Belum di-push, belum ada PR.** Commit yang sudah ada: `86a3b33 chore(frontend): install auth UI dependencies`. |
-| **Tindakan terakhir** | Menulis fondasi frontend 1A bersama pengguna: proxy Vite, 7 token Tailwind, `src/lib/csrf.ts`, `src/lib/apollo.ts`, `src/graphql/me.ts`. `npm run build` lulus di setiap langkah. `docs/STATUS.md` diperbarui (D27, §2, §3, §6). |
-| **Pekerjaan belum selesai / tak ter-commit** | **Tak ter-commit** di branch ini: `frontend/src/style.css`, `frontend/vite.config.ts`, `frontend/src/components/HelloWorld.vue`, `frontend/src/lib/` (baru), `frontend/src/graphql/` (baru), `docs/STATUS.md` (+ `docs/DATABASE.md` ikut ter-stage dari branch docs). Frontend 1A **belum** punya: Pinia auth store, vue-router + guard, halaman Login/Register, layout, dashboard 3 role. Branch `docs/auth-1a-status` masih **belum di-PR/merge** (isinya sekarang juga tersalin di sini). |
-| **Aksi berikutnya** | 1) Commit fondasi frontend + docs di branch ini. 2) Lanjut Pinia auth store (`role` dari query `me`) → router + guard → halaman Login/Register → layout + dashboard placeholder. 3) Demo 1A, lalu 1B reset password. **Jangan kerjakan OTP 1D dulu.** |
+| **Agent terakhir** | OpenCode — frontend 1A: Pinia + `stores/auth.ts` selesai; `login`/`logout` belum |
+| **Sesi berakhir** | 2026-12-07 — branch `feature/auth-1a-ui-flow` (dari `main` = `0f95cff`, PR #9 sudah merge) |
+| **Branch** | `feature/auth-1a-ui-flow` (dari `main` = `0f95cff`, PR #9 sudah merge). Commit terbaru: `feat(frontend): add Pinia auth store and fetchMe`. **Belum di-push, belum ada PR.** `docs/auth-1a-status` sudah dihapus (isinya masuk `main` lewat PR #9). |
+| **Tindakan terakhir** | Membuat `src/stores/auth.ts` + memasang Pinia di `main.ts`; `npm run build` lulus (22 modul, 66 kB). `fetchMe()` selesai, termasuk penanganan tamu (GraphQL `errors` + `data.me = null`) dan `initialized` di `finally`. |
+| **Pekerjaan belum selesai / tak ter-commit** | Belum ada action `login()` / `logout()` (kode `login` sudah dirancang di percakapan, belum ditulis ke berkas). Belum ada router, guard, halaman Login/Register, layout, dashboard. `fetchMe` belum dipanggil dari mana pun — aplikasi belum menampilkannya, jadi belum diuji di browser (baru diuji lewat `npm run build`). |
+| **Aksi berikutnya** | 1) Tulis `login()` (ensureCsrfCookie → `POST /login` JSON → `fetchMe`) dan `logout()` (`POST /logout` → `user = null` → `apolloClient.clearStore()`). 2) `src/router/index.ts` + guard: `!initialized` → tunggu/izinkan, lalu `!isAuthenticated` → `/login`. 3) Halaman Login, lalu uji manual di browser. 4) `main.ts`: panggil `fetchMe()` saat start sebelum `app.mount`. |
 
 Aturan:
 
