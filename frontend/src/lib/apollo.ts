@@ -3,7 +3,7 @@ import { setContext } from "@apollo/client/link/context";
 import { readCookie } from "./csrf";
 
 const httpLink = new HttpLink({
-  uri: "/graphql",
+  uri: "/backend/graphql",
   credentials: "include",
 });
 

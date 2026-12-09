@@ -2,6 +2,9 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { apolloClient } from "../lib/apollo";
 import { ME_QUERY } from "../graphql/me";
+import { ensureCsrfCookie } from "../lib/csrf";
+import { http } from "../lib/http";
+import axios from "axios";
 
 export type AuthRole = { id: string; code: string; name: string };
 export type AuthDivision = { id: string; code: string; name: string };
@@ -32,12 +35,44 @@ export const useAuthStore = defineStore("auth", () => {
       });
 
       user.value = data?.me ?? null;
-    } catch (error) {
+    } catch {
       user.value = null;
     } finally {
       initialized.value = true;
     }
   }
 
-  return { user, initialized, isAuthenticated, roleCode, fetchMe };
+  async function login(email: string, password: string): Promise<void> {
+    await ensureCsrfCookie();
+
+    try {
+      await http.post("/login", { email, password });
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 422) {
+        throw new Error("Email atau Password salah");
+      }
+
+      throw new Error("Login gagal, coba lagi");
+    }
+
+    await fetchMe();
+  }
+
+  async function logout(): Promise<void> {
+    await ensureCsrfCookie();
+    await http.post("/logout");
+
+    user.value = null;
+    await apolloClient.clearStore();
+  }
+
+  return {
+    user,
+    initialized,
+    isAuthenticated,
+    roleCode,
+    fetchMe,
+    login,
+    logout,
+  };
 });

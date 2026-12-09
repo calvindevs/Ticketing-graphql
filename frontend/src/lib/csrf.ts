@@ -11,7 +11,7 @@ export function readCookie(name: string): string | null {
 }
 
 export async function ensureCsrfCookie(): Promise<void> {
-  const response = await fetch("/sanctum/csrf-cookie", {
+  const response = await fetch("/backend/sanctum/csrf-cookie", {
     credentials: "include",
   });
 
