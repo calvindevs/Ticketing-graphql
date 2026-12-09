@@ -201,10 +201,10 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 | :--- | :--- |
 | **Agent terakhir** | OpenCode — alur login/logout 1A berjalan; 1A belum di-PR |
 | **Sesi berakhir** | 2026-12-09 — branch `feature/auth-1a-ui-flow` (dari `main` = `0f95cff`) |
-| **Branch** | `feature/auth-1a-ui-flow`. Commit di branch ini: `5f55bea feat(frontend): add Pinia auth store and fetchMe`, lalu commit router/axios/proxy. **Belum di-push, belum ada PR.** |
+| **Branch** | `feature/auth-1a-ui-flow`, **sudah di-push** ke `origin` (belum ada PR). Commit: `8815b17` (fix backend), `bc91dd4` (alur login/logout + router + axios + docs). |
 | **Tindakan terakhir** | Menyelesaikan dan menguji di browser: `login()`/`logout()` (axios), prefix proxy `/backend` + `rewrite`, router + guard dengan `initialized`, `LoginView`, `DashboardView`. Diverifikasi: `GET /login` → 200 HTML, `/backend/sanctum/csrf-cookie` → 204, login/logout berfungsi, refresh di `/` tetap login. Diperbaiki juga `bootstrap/app.php` yang diawali 4 spasi (membuat 204 gagal di proxy, lihat `learning/mistakes.md`). |
-| **Pekerjaan belum selesai / tak ter-commit** | Sepenuhnya belum di-commit saat handoff ditulis: seluruh `frontend/src/views/`, `frontend/src/router/`, `frontend/src/lib/http.ts`, perubahan `App.vue`/`main.ts`/`vite.config.ts`/`apollo.ts`/`csrf.ts`/`stores/auth.ts`, `package.json`+`package-lock.json` (axios), `backend/bootstrap/app.php`, `learning/mistakes.md`, `docs/STATUS.md` ini. |
-| **Aksi berikutnya** | 1) Commit backend fix terpisah, lalu commit fitur frontend (lihat pesan sebelum handoff). 2) Baca `?redirect=` di `LoginView` setelah login. 3) Halaman Register → layout sidebar/header → dashboard placeholder 3 role. 4) Push + Draft PR, demo 1A, lalu 1B reset password. Catatan: `emailVerifiedAt` dari GraphQL berformat `Y-m-d H:i:s` (bukan ISO) — penting saat 1C. |
+| **Pekerjaan belum selesai / tak ter-commit** | **Tidak ada perubahan tak ter-commit** (working tree bersih per 2026-12-09). Yang belum jadi fitur: `?redirect=` belum dibaca, halaman Register belum ada, layout sidebar/header dan dashboard per role belum ada. |
+| **Aksi berikutnya** | 1) Baca `?redirect=` di `LoginView` setelah login. 2) Halaman Register (backend `POST /register` selalu `REQUESTER`). 3) Layout sidebar/header dengan 7 token warna + dashboard placeholder 3 role. 4) Demo 1A → PR → merge. Catatan: `emailVerifiedAt` dari GraphQL berformat `Y-m-d H:i:s` (bukan ISO) — penting saat 1C. |
 
 Aturan:
 
