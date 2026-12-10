@@ -15,3 +15,10 @@ Record durable understanding, not every definition encountered.
 - **Corrected understanding:** Aturan bisnis tidak boleh bergantung pada default kolom; hapus default, isi eksplisit di aplikasi, lalu test baru bisa membedakan.
 - **Example:** Dengan default, insert sukses walau `CreateNewUser` lupa set role. Tanpa default, insert gagal → test merah.
 - **Related concepts:** migration `->default()`, NOT NULL + FK, test yang harus bisa gagal (falsifiable), D27.
+
+## 2026-12-10: --color-*: initial bukan sekadar "hapus semua warna"
+
+- **Learner's explanation:** Awalnya: palette default dimatikan supaya hanya 7 token yang bisa dipakai. Setelah revisi: palette dihidupkan lagi karena butuh warna status (merah/hijau) tanpa mengubah 6 hex brand.
+- **Corrected understanding:** `--color-*: initial` menghapus **namespace warna** saja (`bg-*`, `text-*`, `border-*` saat diikuti nama warna). Spacing, radius, shadow, typography, dan layout tidak terpengaruh. Token di `@theme` tetap ada setelah baris itu dihapus - keduanya hidup berdampingan karena `@import "tailwindcss"` memuat theme default lebih dulu.
+- **Example:** Tanpa `--color-*: initial`: `text-red-500` menghasilkan CSS; `text-ink/60` tetap bekerja karena token masih terdefinisi.
+- **Related concepts:** Tailwind v4 `@theme`, tree-shaking utility (kelas tak terpakai tidak masuk build), design token vs palette, D30.

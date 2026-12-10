@@ -421,6 +421,8 @@ Sumber tunggal: **`docs/UI_SPECIFICATION.md`** — tabel ini hanya ringkasan kon
 
 **Layout:** sidebar **240px** — radius `rounded-2xl` untuk kartu, `rounded-xl` untuk tombol — rasio halaman detail tiket ± **65% chat : 35% panel** informasi.
 
+**Kebijakan pemakaian (D30, 2026-12-10):** tujuh token di atas adalah lapisan brand wajib untuk sidebar, kanvas, kartu, dan CTA; hex-nya tidak boleh diganti. Palette default Tailwind **aktif** dan dipakai untuk status, feedback (termasuk pesan error form), dan aksen sekunder - aturan rincinya di `docs/UI_SPECIFICATION.md` §1.3.
+
 ---
 
 ## 12. Konvensi & Keputusan Terbuka

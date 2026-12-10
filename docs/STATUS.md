@@ -45,7 +45,7 @@ Spesifikasi **v2.1** sudah final (2026-12-06). Pengerjaan memakai **vertical sli
 | Area | Kondisi |
 | :--- | :--- |
 | Stack | Vue 3.5 + Vite 8 + TypeScript; dependency terpasang: `vue-router` 4, Pinia, `@apollo/client` 3, `@vue/apollo-composable`, `graphql`, Tailwind 4 (`@tailwindcss/vite`) |
-| Fondasi | ✅ `vite.config.ts` memproksikan `/sanctum`, `/login`, `/logout`, `/register`, `/graphql` ke `127.0.0.1:8000`; `src/style.css` memuat 7 token warna (palette default Tailwind dimatikan); `src/lib/csrf.ts`, `src/lib/apollo.ts`, `src/graphql/me.ts` |
+| Fondasi | ✅ `vite.config.ts` memproksikan `/sanctum`, `/login`, `/logout`, `/register`, `/graphql` ke `127.0.0.1:8000`; `src/style.css` memuat 7 token warna (palette default Tailwind aktif, D30); `src/lib/csrf.ts`, `src/lib/apollo.ts`, `src/graphql/me.ts` |
 | App | `App.vue` masih me-render `HelloWorld.vue` (template dikosongkan); belum ada layout/halaman |
 | Belum ada | Pinia auth store, vue-router + guard, halaman Login/Register, layout sidebar/header, dashboard 3 role, GraphQL Code Generator, laravel-echo |
 
@@ -121,6 +121,7 @@ Semua di bawah ini **ada di dokumen v2 tetapi belum terverifikasi implementasiny
 | D25 | **Migrasi skema ganti total**: migrasi v1 (`tickets`, `ticket_milestones`, `conversations`, `messages`) dipensiunkan; dibuat set 30 tabel v2 dari nol lalu `migrate:fresh --seed`; data lama tidak dipertahankan (dump bila perlu). | ✅ 2026-12-06 |
 | D26 | **Pengerjaan vertical slice**: alih-alih membangun semua lookup dulu, setiap sub-inkremen auth dikerjakan utuh `role → users.role_code → `me` GraphQL → Vue UI` dan didemokan sebelum lanjut. `users.role_code` (bukan `role_id`) dan auth via **REST Fortify + query `me`** (bukan mutation auth GraphQL) dikonfirmasi ulang. | ✅ 2026-12-06 |
 | D27 | **`role_code` wajib diisi aplikasi**: default kolom `users.role_code` dihapus; `CreateNewUser` menetapkan `REQUESTER` eksplisit dan mengabaikan `role_code` dari input client. Test registrasi membuktikan input client tidak menaikkan privilege. | ✅ 2026-12-07 |
+| D30 | **Palette Tailwind aktif (merevisi D6):** baris `--color-*: initial` dihapus dari `frontend/src/style.css`; 7 token tetap ada sebagai **lapisan brand wajib** (sidebar `ink`, kanvas `canvas`, kartu `surface`, CTA `primary`, hover `primary-hover`, fokus `primary-soft`, tint `primary-tint`) dengan hex tidak berubah. Palette dipakai untuk status, feedback (termasuk pesan error form), prioritas `CRITICAL`, dan aksen sekunder; hex arbitrer (`bg-[#...]`) tetap dilarang. `UI_SPECIFICATION.md` §pembuka/§1/§1.3/§4.1/§7 butir 2, `ARCHITECTURE.md` §11, dan `STATUS.md` §2 disesuaikan. | ✅ 2026-12-10 (permintaan pengguna) |
 
 ### 4.2 Daftar `[ASUMSI]` (Terkonfirmasi 2026-12-06)
 
@@ -196,12 +197,12 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 
 | Field | Nilai |
 | :--- | :--- |
-| **Agent terakhir** | OpenCode — frontend 1A (fondasi) berjalan, tutor mode (pengguna menulis kode) |
-| **Sesi berakhir** | 2026-12-07 — branch `feature/auth-vertical-1a-ui`, `main` = `fda4f69` (PR #7 + #8 merged) |
-| **Branch** | `feature/auth-vertical-1a-ui` (di atas `main`). **Belum di-push, belum ada PR.** Commit yang sudah ada: `86a3b33 chore(frontend): install auth UI dependencies`. |
-| **Tindakan terakhir** | Menulis fondasi frontend 1A bersama pengguna: proxy Vite, 7 token Tailwind, `src/lib/csrf.ts`, `src/lib/apollo.ts`, `src/graphql/me.ts`. `npm run build` lulus di setiap langkah. `docs/STATUS.md` diperbarui (D27, §2, §3, §6). |
-| **Pekerjaan belum selesai / tak ter-commit** | **Tak ter-commit** di branch ini: `frontend/src/style.css`, `frontend/vite.config.ts`, `frontend/src/components/HelloWorld.vue`, `frontend/src/lib/` (baru), `frontend/src/graphql/` (baru), `docs/STATUS.md` (+ `docs/DATABASE.md` ikut ter-stage dari branch docs). Frontend 1A **belum** punya: Pinia auth store, vue-router + guard, halaman Login/Register, layout, dashboard 3 role. Branch `docs/auth-1a-status` masih **belum di-PR/merge** (isinya sekarang juga tersalin di sini). |
-| **Aksi berikutnya** | 1) Commit fondasi frontend + docs di branch ini. 2) Lanjut Pinia auth store (`role` dari query `me`) → router + guard → halaman Login/Register → layout + dashboard placeholder. 3) Demo 1A, lalu 1B reset password. **Jangan kerjakan OTP 1D dulu.** |
+| **Agent terakhir** | OpenCode - kebijakan warna D30 (palette Tailwind aktif), tutor mode (pengguna menulis kode) |
+| **Sesi berakhir** | 2026-12-10 - branch `chore/tailwind-full-palette`, `main` = `0f95cff` (PR #9 merged) |
+| **Branch** | `chore/tailwind-full-palette` (di atas `main`) untuk PR D30. **Branch 1A `feature/auth-1a-ui-flow` ada di origin sampai `8195080`; lokal unggul 2 commit yang belum di-push**: `23c126d` (register flow) dan `9416aaa` (auth layout + styling login/register) - belum ada PR, dan belum memuat D30. |
+| **Tindakan terakhir** | Menghapus `--color-*: initial` di `frontend/src/style.css`; merevisi `docs/UI_SPECIFICATION.md` (pembuka, §1, §1.3, §4.1, §7 butir 2), `docs/ARCHITECTURE.md` §11, dan menambah D30. Verifikasi: `text-red-500` muncul di CSS hasil build. |
+| **Pekerjaan belum selesai / tak ter-commit** | Tidak ada pekerjaan setengah jadi di branch D30. Setelah PR D30 di-merge, `feature/auth-1a-ui-flow` **harus di-rebase ke `main`**; perkiraan konflik hanya di `docs/STATUS.md` (baris Fondasi, D30, dan §7), bukan di `style.css` atau `frontend/src`. |
+| **Aksi berikutnya** | 1) Merge PR D30. 2) `git switch feature/auth-1a-ui-flow && git rebase main`; saat konflik `STATUS.md`, pertahankan detail 1A (proxy `/backend`, §7 versi 1A) dan tambahkan D30. 3) Sisa 1A: layout sidebar/header `bg-ink` + dashboard placeholder per role + guard `meta.roles`. 4) Demo 1A → PR. **Jangan kerjakan OTP 1D dulu.** |
 
 Aturan:
 
