@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
 @theme {
+  /* Token brand kanonikal (D30, 2026-12-10).
+     Palette default Tailwind tetap aktif; token di bawah adalah lapisan brand
+     yang wajib dipakai untuk sidebar, kanvas, kartu, dan CTA,
+     bukan lagi satu-satunya warna yang tersedia. */
   --color-ink: #0f172a;
   --color-canvas: #f1f5f9;
   --color-surface: #ffffff;

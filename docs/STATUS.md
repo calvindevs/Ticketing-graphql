@@ -45,10 +45,10 @@ Spesifikasi **v2.1** sudah final (2026-12-06). Pengerjaan memakai **vertical sli
 | Area | Kondisi |
 | :--- | :--- |
 | Stack | Vue 3.5 + Vite 8 + TypeScript; dependency terpasang: `vue-router` 4, Pinia, `@apollo/client` 3, `@vue/apollo-composable`, `graphql`, `axios` 1.22, Tailwind 4 (`@tailwindcss/vite`) |
-| Fondasi | ✅ `vite.config.ts` memakai **satu prefix `/backend`** dengan `rewrite` (menghapus `/backend`) ke `127.0.0.1:8000` — rute SPA `/login` tidak lagi bertabrakan dengan `POST /login` Laravel; `src/style.css` memuat 7 token warna (palette default Tailwind dimatikan); `src/lib/csrf.ts`, `src/lib/http.ts` (instance axios `baseURL: /backend`, `withCredentials`), `src/lib/apollo.ts` (`/backend/graphql`), `src/graphql/me.ts` |
-| Store auth | ✅ `src/stores/auth.ts` (Pinia setup store via `main.ts`): state `user`/`initialized`, computed `isAuthenticated`/`roleCode`, action `fetchMe()` (menutup `initialized` di `finally`), `login()` (axios → `fetchMe`), `logout()` (reset `user` + `apolloClient.clearStore()`) |
-| Router & halaman | ✅ `src/router/index.ts` (`createWebHistory`, guard: `fetchMe` saat belum `initialized`, redirect tamu ke `/login?redirect=...`, redirect user login dari `/login`); `views/LoginView.vue` (form + error + loading) dan `views/DashboardView.vue` (placeholder nama/role + logout). `App.vue` = `<RouterView />` |
-| Belum ada | Halaman Register, layout sidebar/header, dashboard nyata per role, GraphQL Code Generator, laravel-echo |
+| Fondasi | ✅ `vite.config.ts` memakai **satu prefix `/backend`** dengan `rewrite` (menghapus `/backend`) ke `127.0.0.1:8000` — rute SPA `/login` tidak lagi bertabrakan dengan `POST /login` Laravel; `src/style.css` memuat 7 token warna (palette default Tailwind **aktif**, D30); `src/lib/csrf.ts`, `src/lib/http.ts` (instance axios `baseURL: /backend`, `withCredentials`), `src/lib/apollo.ts` (`/backend/graphql`), `src/graphql/me.ts` |
+| Store auth | ✅ `src/stores/auth.ts` (Pinia setup store via `main.ts`): state `user`/`initialized`, computed `isAuthenticated`/`roleCode`, action `fetchMe()` (menutup `initialized` di `finally`), `login()` (axios → `fetchMe`), `logout()` (reset `user` + `apolloClient.clearStore()`), `register()` (`POST /register` → `fetchMe`) |
+| Router & halaman | ✅ `src/router/index.ts` (`createWebHistory`; guard: `fetchMe` saat belum `initialized`, tamu → `/login?redirect=...`, user login tidak boleh membuka `/login`/`/register`); `views/auth/LoginView.vue`, `views/auth/RegisterView.vue`, `views/DashboardView.vue`, `layouts/AuthLayout.vue` (kartu `bg-surface` di kanvas). `App.vue` = `<RouterView />` |
+| Belum ada | Layout sidebar/header (app shell), dashboard nyata per role, guard berbasis `meta.roles`, GraphQL Code Generator, laravel-echo |
 
 ### Dokumentasi
 
@@ -124,7 +124,7 @@ Semua di bawah ini **ada di dokumen v2 tetapi belum terverifikasi implementasiny
 | D27 | **`role_code` wajib diisi aplikasi**: default kolom `users.role_code` dihapus; `CreateNewUser` menetapkan `REQUESTER` eksplisit dan mengabaikan `role_code` dari input client. Test registrasi membuktikan input client tidak menaikkan privilege. | ✅ 2026-12-07 |
 | D28 | **HTTP client REST = axios** (`frontend/src/lib/http.ts`) untuk login/logout/endpoint REST berikutnya. Axios memasang `X-XSRF-TOKEN` otomatis dari cookie untuk request same-origin; `ensureCsrfCookie()` tetap wajib untuk **membuat** cookie. Apollo tetap memakai `fetch` + header manual. | ✅ 2026-12-09 |
 | D29 | **Proxy dev memakai satu prefix `/backend`** dengan `rewrite` (menghapus prefix) ke Laravel. Alasan: rute SPA `/login` dan `/register` bentrok dengan `POST /login` Fortify → `GET /login` tertangkap proxy dan menghasilkan 405. Path Laravel tidak berubah; prefix hanya ada di antara browser dan proxy. Aturan serupa perlu ditulis di vhost produksi. | ✅ 2026-12-09 |
-
+| D30 | **Palette Tailwind aktif (merevisi D6):** baris `--color-*: initial` dihapus dari `frontend/src/style.css`; 7 token tetap ada sebagai **lapisan brand wajib** (sidebar `ink`, kanvas `canvas`, kartu `surface`, CTA `primary`, hover `primary-hover`, fokus `primary-soft`, tint `primary-tint`) dengan hex tidak berubah. Palette dipakai untuk status, feedback (termasuk pesan error form), prioritas `CRITICAL`, dan aksen sekunder; hex arbitrer (`bg-[#...]`) tetap dilarang. `UI_SPECIFICATION.md` §pembuka/§1/§1.3/§4.1/§7 butir 2, `ARCHITECTURE.md` §11, dan `STATUS.md` §2 disesuaikan. | ✅ 2026-12-10 (permintaan pengguna) |
 ### 4.2 Daftar `[ASUMSI]` (Terkonfirmasi 2026-12-06)
 
 Semua asumsi di bawah **dikonfirmasi pengguna pada 2026-12-06** dan menjadi keputusan final (lihat D17–D24). Ubah hanya bila kebijakan sekolah berubah; nilai teknis masih boleh dikalibrasi lewat pengujian tanpa mengubah keputusan produk.
@@ -199,13 +199,12 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 
 | Field | Nilai |
 | :--- | :--- |
-| **Agent terakhir** | OpenCode — alur login/logout 1A berjalan; 1A belum di-PR |
-| **Sesi berakhir** | 2026-12-09 — branch `feature/auth-1a-ui-flow` (dari `main` = `0f95cff`) |
-| **Branch** | `feature/auth-1a-ui-flow`, **sudah di-push** ke `origin` (belum ada PR). Commit: `8815b17` (fix backend), `bc91dd4` (alur login/logout + router + axios + docs). |
-| **Tindakan terakhir** | Menyelesaikan dan menguji di browser: `login()`/`logout()` (axios), prefix proxy `/backend` + `rewrite`, router + guard dengan `initialized`, `LoginView`, `DashboardView`. Diverifikasi: `GET /login` → 200 HTML, `/backend/sanctum/csrf-cookie` → 204, login/logout berfungsi, refresh di `/` tetap login. Diperbaiki juga `bootstrap/app.php` yang diawali 4 spasi (membuat 204 gagal di proxy, lihat `learning/mistakes.md`). |
-| **Pekerjaan belum selesai / tak ter-commit** | **Tidak ada perubahan tak ter-commit** (working tree bersih per 2026-12-09). Yang belum jadi fitur: `?redirect=` belum dibaca, halaman Register belum ada, layout sidebar/header dan dashboard per role belum ada. |
-| **Aksi berikutnya** | 1) Baca `?redirect=` di `LoginView` setelah login. 2) Halaman Register (backend `POST /register` selalu `REQUESTER`). 3) Layout sidebar/header dengan 7 token warna + dashboard placeholder 3 role. 4) Demo 1A → PR → merge. Catatan: `emailVerifiedAt` dari GraphQL berformat `Y-m-d H:i:s` (bukan ISO) — penting saat 1C. |
-
+| **Agent terakhir** | OpenCode — merge D30 ke branch 1A diselesaikan, tutor mode (pengguna menulis kode) |
+| **Sesi berakhir** | 2026-12-10 — `main` = `df2a0a6` (PR #10 D30 merged); `feature/auth-1a-ui-flow` sudah di-merge dengan `main` |
+| **Branch** | `feature/auth-1a-ui-flow`. Origin di `8195080`; lokal unggul `23c126d` (register flow), `9416aaa` (AuthLayout + styling login/register), dan merge commit dari `main`. **Belum di-push, belum ada PR.** |
+| **Tindakan terakhir** | Menyelesaikan konflik `docs/STATUS.md` + `frontend/src/style.css` saat merge D30: Fondasi memakai proxy tunggal `/backend` + palette aktif; D28/D29 (1A) dan D30 (palette) dipertahankan bersama; `style.css` memakai komentar D30 tanpa `--color-*: initial`. `npm run build` diverifikasi sesudahnya. |
+| **Pekerjaan belum selesai / tak ter-commit** | Tidak ada perubahan tak ter-commit. Sisa 1A: app shell (sidebar `bg-ink` 240px + header), dashboard placeholder per role, guard berbasis `meta.roles`. |
+| **Aksi berikutnya** | 1) `AppShell.vue`: sidebar `bg-ink` + header. 2) Dashboard placeholder per role + guard `meta.roles`. 3) Uji login/register 3 role, lalu demo 1A → PR → merge. **Jangan kerjakan OTP 1D dulu.** |
 Aturan:
 
 1. Isi ini pada **perubahan terakhir** sesi, sebelum berhenti.
