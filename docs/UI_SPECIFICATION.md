@@ -1,8 +1,8 @@
 # UI & Frontend Specification — Enterprise School Helpdesk & Asset Ticketing System
 
-> **Tujuan dokumen:** Panduan resmi desain UI _frontend_ (Vue 3 + Tailwind CSS) untuk sistem **Enterprise School Helpdesk & Asset Ticketing System**, yaitu studi kasus arsitektur kompleks pada laporan akhir PKL yang dibangun dengan metode **Incremental Development** (migrasi dari sistem ticketing sederhana 3 role ke sistem enterprise dengan 3 role internal + Public Guest Portal). Dokumen ini menjadi rujukan bab perancangan dan satu-satunya acuan token visual untuk seluruh halaman.
+> **Tujuan dokumen:** Panduan resmi desain UI _frontend_ (Vue 3 + Tailwind CSS) untuk sistem **Enterprise School Helpdesk & Asset Ticketing System**, yaitu studi kasus arsitektur kompleks pada laporan akhir PKL yang dibangun dengan metode **Incremental Development** (migrasi dari sistem ticketing sederhana 3 role ke sistem enterprise dengan 3 role internal + Public Guest Portal). Dokumen ini menjadi rujukan bab perancangan dan acuan token visual serta aturan pemakaian warna untuk seluruh halaman.
 >
-> **Komitmen warna:** Warna UI **TETAP sama dengan sistem lama** — kebutuhan eksplisit pengguna ("untuk UI tetap gunakan warna yang sama"). Tujuh token warna pada Bagian 1 tidak boleh diubah, ditambah, maupun diganti.
+> **Kebijakan warna (direvisi 2026-12-10 — D30 di `docs/STATUS.md`):** tujuh token pada Bagian 1 tetap menjadi **lapisan brand** dan hex-nya tidak boleh diubah; palette default Tailwind **aktif** dan dipakai untuk status, feedback (termasuk pesan error/validasi), serta aksen sekunder. Permukaan brand — sidebar, kanvas, kartu, CTA, hover CTA — tetap wajib memakai token. Revisi ini menggantikan komitmen awal "hanya 7 warna" atas permintaan pengguna; riwayat keputusannya ada di D6 dan D30.
 >
 > **Cakupan inkremen (sudah dikonfirmasi pengguna 2026-12-04, D8 di `docs/STATUS.md`):** Persiapan 15 jam; Increment 1–4 masing-masing 45 jam; Increment 5 30 jam; laporan + buffer 50 jam; total 275 jam; satu orang; 5 jam/hari. Angka ini mengikat perencanaan bab laporan (`docs/ROADMAP.md`).
 >
@@ -12,7 +12,7 @@
 
 ## 1. Design System & Color Palette
 
-Gaya visual mengadopsi _modern SaaS dashboard_ dengan kontras tinggi antara _sidebar_ gelap dan kanvas utama yang terang. Seluruh aplikasi **hanya** boleh memakai tujuh token berikut.
+Gaya visual mengadopsi _modern SaaS dashboard_ dengan kontras tinggi antara _sidebar_ gelap dan kanvas utama yang terang. Tujuh token berikut adalah **lapisan brand wajib**; palette Tailwind dipakai untuk status, feedback, dan aksen sekunder sesuai §1.3.
 
 | Token / Peran               | Hex         | Penggunaan                                                                                             |
 | :-------------------------- | :---------- | :----------------------------------------------------------------------------------------------------- |
@@ -46,13 +46,14 @@ Keluarga huruf memakai _default_ Tailwind (`ui-sans-serif, system-ui, …`) kare
 | Teks sekunder / keterangan   | `text-sm` + opasitas token `#0f172a` (±60–70%) [ASUMSI] | `#0f172a` |
 | Label _form_                 | `text-sm font-medium`            | `#0f172a`         |
 
-### 1.3 Aturan Warna Ketat
+### 1.3 Aturan Warna
 
-1. **Dilarang membuat nuansa biru/abu baru di luar 7 token.** Variasi visual (teks sekunder, isian _chart_, garis pemisah) hanya boleh berasal dari **opasitas/alpha token yang ada**, bukan hex baru.
-2. **Merah & hijau sekunder HANYA untuk badge status/SLA** (mis. `RESOLVED`, `CLOSED`, `ESCALATED`, `REJECTED_SPAM`, _overdue_) [ASUMSI]: alasan — kontras status akhir/peringatan tidak dapat diwakili biru tanpa menurunkan keterbacaan, dan pembatasan ini menjaga palet utama tetap 7 token.
-3. Ikon, ilustrasi, dan grafik memakai 7 token; **garis _chart_** `#3b82f6`, **aksen** `#93c5fd`, **isian utama** `#2563eb` (boleh dengan alpha).
-4. _Badge_ prioritas `CRITICAL` memakai merah sekunder [ASUMSI]: alasan — penonjolan kritis perlu pembeda segera; termasuk kategori "badge" sehingga masih dalam pengecualian butir 2.
-5. Setiap komponen baru wajib memakai token yang sudah ada; jika butuh warna lain, **berhenti dan tandai [ASUMSI]** — jangan menambah hex sendiri.
+1. **Lapisan brand = 7 token Bagian 1.** Sidebar (`ink`), kanvas (`canvas`), kartu/modal (`surface`), CTA (`primary`), hover CTA (`primary-hover`), border fokus (`primary-soft`), dan tint/ikon badge (`primary-tint`) **wajib** memakai token, bukan kelas palette. Hex token tidak boleh diganti.
+2. **Palette Tailwind aktif** (D30) dan dipakai untuk badge status/SLA, prioritas `CRITICAL`, pesan error/validasi, notifikasi, serta aksen sekunder. Pakai **satu keluarga** palette untuk satu peran (mis. `red` untuk error dan bahaya, `emerald` untuk sukses) agar tidak muncul tiga merah berbeda dalam satu layar.
+3. **Merah & hijau** khusus untuk status akhir/peringatan (`RESOLVED`, `CLOSED`, `ESCALATED`, `REJECTED_SPAM`, _overdue_) dan `CRITICAL` [ASUMSI]: alasan — kontras status tidak dapat diwakili biru tanpa menurunkan keterbacaan. Pesan error form juga memakai merah, dengan intensitas lebih ringan (tint, bukan _solid_).
+4. Ikon, ilustrasi, dan grafik memakai token brand; **garis _chart_** `primary-hover` `#3b82f6`, **aksen** `primary-soft` `#93c5fd`, **isian utama** `primary` `#2563eb` (boleh dengan alpha).
+5. **Dilarang menulis hex arbitrer** seperti `bg-[#123456]` atau `text-[#dc2626]`. Gunakan token brand atau kelas palette bernama; bila butuh warna di luar keduanya, **berhenti dan tandai [ASUMSI]** beserta alasannya.
+6. Variasi visual (teks sekunder, garis pemisah, isian _chart_ tipis) tetap boleh memakai alpha token: `text-ink/60`, `border-ink/10`, `bg-primary/10`.
 
 ---
 
@@ -331,7 +332,7 @@ Variasi antar-status **biru** dibedakan lewat gaya (solid/tint/outline) dan ikon
 | `REOPENED`            | Reopened             | Outline `#93c5fd`/`#2563eb` + ikon refresh (pembeda dari `OPEN`)                                 |
 | `REJECTED_SPAM`       | Rejected-Spam        | **Merah sekunder** [ASUMSI]                                                                     |
 
-> Merah/hijau sekunder hanya untuk badge status & SLA (Bagian 1.3); hex pastinya dipilih sekali di variabel Tailwind dan tidak dipakai di elemen lain [ASUMSI].
+> Merah/hijau mengikuti Bagian 1.3 butir 3; kelas palette-nya dipilih sekali di komponen badge (bukan diulang per halaman) dan tidak dipakai untuk elemen dekoratif. Status netral/biru tetap memakai token.
 
 ### 4.2 Peta Warna `PriorityBadge` (4 prioritas)
 
@@ -382,7 +383,7 @@ Variasi antar-status **biru** dibedakan lewat gaya (solid/tint/outline) dan ikon
 Saat meminta AI _coding agent_ membangun halaman/komponen Vue 3:
 
 1. **Rujukan wajib:** file ini (`docs/UI_SPECIFICATION.md`) beserta gambar _mockup_ (mis. hasil Stitch) yang bersangkutan; untuk logika di luar UI (state machine, kontrak GraphQL, skema tabel) rujuk `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DATABASE.md` — **jangan mengarang di luar kontrak**.
-2. **Warna:** hanya 7 token Bagian 1 (+ merah/hijau sekunder **terbatas** untuk badge status/SLA sesuai Bagian 1.3). **Jangan menambah warna baru**, jangan mengganti hex, jangan membuat nuansa biru/abu lain — variasi hanya lewat opasitas token yang ada.
+2. **Warna:** 7 token Bagian 1 adalah lapisan brand **wajib** untuk sidebar, kanvas, kartu, CTA, dan hover — jangan mengganti hex-nya. Palette Tailwind aktif dan **hanya** dipakai untuk status, feedback, dan aksen sekunder (Bagian 1.3). Jangan menulis hex arbitrer (`bg-[#...]`).
 3. **Radius & proporsi:** `rounded-2xl` untuk kartu/modal/tabel, `rounded-xl` untuk tombol/input/tab, _sidebar_ `240px`, detail tiket ±65% chat / ±35% panel kanan.
 4. **Pisahkan _layout_ dari logika:** komponen presentasional menerima props/slot; `query`/`mutation` Apollo dan listener Reverb/Echo dan _state_ Pinia berada di `composables`/`stores`, bukan di dalam komponen tampilan. Komponen tetap reusable di ≥2 halaman.
 5. **Kontrak kanonikal:** 3 role internal + tamu publik; **11 status** dan **4 prioritas** kode lookup tidak boleh ditambah/diubah tanpa revisi kontrak; label badge sesuai tabel Bagian 4.1/4.2; portal tamu 3 layar tanpa SLA/internal note; chat satu ruang per tiket dengan mode Internal Note.
