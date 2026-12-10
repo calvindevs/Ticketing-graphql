@@ -1,9 +1,6 @@
 @import "tailwindcss";
 
 @theme {
-  /* Matikan palette default Tailwind: hanya 7 token spec yang boleh hidup. */
-  --color-*: initial;
-
   --color-ink: #0f172a;
   --color-canvas: #f1f5f9;
   --color-surface: #ffffff;
