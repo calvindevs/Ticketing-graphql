@@ -42,6 +42,7 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
+  // * function login
   async function login(email: string, password: string): Promise<void> {
     await ensureCsrfCookie();
 
@@ -58,6 +59,32 @@ export const useAuthStore = defineStore("auth", () => {
     await fetchMe();
   }
 
+  async function register(
+    name: string,
+    email: string,
+    password: string,
+    confirmPassword: string,
+  ): Promise<void> {
+    await ensureCsrfCookie();
+    try {
+      await http.post("/register", {
+        name,
+        email,
+        password,
+        password_confirmation: confirmPassword,
+      });
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 422) {
+        throw new Error("Data Registrasi Tidak Valid");
+      }
+
+      throw new Error("Registrasi gagal, coba lagi");
+    }
+
+    await fetchMe();
+  }
+
+  // * function logout
   async function logout(): Promise<void> {
     await ensureCsrfCookie();
     await http.post("/logout");
@@ -73,6 +100,7 @@ export const useAuthStore = defineStore("auth", () => {
     roleCode,
     fetchMe,
     login,
+    register,
     logout,
   };
 });

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { useRouter } from "vue-router";
-import { useAuthStore } from "../stores/auth";
-import { ref } from "vue";
-
 // import kebutuhan
+import { useRoute, useRouter } from "vue-router";
+import { useAuthStore } from "../../stores/auth";
+import { ref } from "vue";
 
 // inisialisasi
 const auth = useAuthStore();
+const route = useRoute();
 const router = useRouter();
 
 // buat state
@@ -22,7 +22,10 @@ async function submit() {
 
   try {
     await auth.login(email.value, password.value);
-    await router.replace("/");
+    const redirect = route.query.redirect;
+    const target =
+      typeof redirect === "string" && redirect.startsWith("/") ? redirect : "/";
+    await router.replace(target);
   } catch (e) {
     error.value = e instanceof Error ? e.message : "Login Gagal";
   } finally {
