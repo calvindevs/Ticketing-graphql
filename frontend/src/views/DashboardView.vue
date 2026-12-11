@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppShell from "../layouts/AppShell.vue";
 import { router } from "../router";
 import { useAuthStore } from "../stores/auth";
 
@@ -11,9 +12,13 @@ async function signOut() {
 </script>
 
 <template>
-  <div>
-    <h2>Name: {{ auth.user?.name }}</h2>
-    <h2>rolecode: {{ String(auth.roleCode) }}</h2>
-    <button @click="signOut()">logout</button>
-  </div>
+  <AppShell
+    :title="`Halo, ${auth.user?.name ?? 'Pengguna'}`"
+    subtitle="Ringkasan aktivitas hari ini"
+    :user-name="auth.user?.name ?? '-'"
+    :role-code="String(auth.roleCode ?? '')"
+    @logout="signOut"
+  >
+    <p>konten dashboard</p>
+  </AppShell>
 </template>

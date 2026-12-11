@@ -37,22 +37,28 @@ async function submit() {
 
 <template>
   <AuthLayout>
-    <h1 class="text-2xl font-semibold text-ink">Sign In</h1>
-    <p class="mt-1 text-sm text-ink/60">Gunakan akun sekolah Anda.</p>
-    <form @submit.prevent="submit" class="mt-6 space-y-6">
+    <h1 class="text-lg font-semibold text-ink">Sign In</h1>
+    <p class="mt-1 text-xs text-ink/60">Gunakan akun sekolah Anda.</p>
+    <p
+      v-if="error"
+      class="rounded-lg bg-red-300 mt-4 px-3 py-1.5 text-xs text-red-800"
+    >
+      {{ error }}
+    </p>
+    <form @submit.prevent="submit" class="mt-4 space-y-3">
       <div>
-        <label for="email" class="text-sm font-medium text-ink">Email</label>
+        <label for="email" class="text-xs font-medium text-ink">Email</label>
         <input
           v-model="email"
           type="email"
           id="email"
           placeholder="Email@email.com"
           required
-          class="mt-1 w-full rounded-xl border border-primary-soft bg-surface px-4 py-2 text-ink outline-none placeholder:text-ink/40 focus:border-primary focus:ring-2 focus:ring-primary/20"
+          class="mt-1 w-full rounded-lg border border-primary-soft bg-surface px-3 py-1.5 text-xs text-ink outline-none placeholder:text-ink/40 focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
       </div>
       <div>
-        <label for="password" class="text-sm font-medium text-ink"
+        <label for="password" class="text-xs font-medium text-ink"
           >Password</label
         >
         <input
@@ -61,30 +67,20 @@ async function submit() {
           id="password"
           placeholder="********"
           required
-          class="mt-1 w-full rounded-xl border border-primary-soft bg-surface px-4 py-2 text-ink outline-none placeholder:text-ink/40 focus:border-primary focus:ring-2 focus:ring-primary/20"
+          class="mt-1 w-full rounded-lg border border-primary-soft bg-surface px-3 py-1.5 text-xs text-ink outline-none placeholder:text-ink/40 focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
       </div>
       <button
         type="submit"
         :disabled="loading"
-        class="w-full rounded-xl bg-primary px-4 py-2 font-semibold text-surface transition hover:bg-primary-hover disabled:opacity-60"
+        class="w-full rounded-xl bg-primary px-3 py-2 font-semibold text-xs mt-2 text-surface transition hover:bg-primary-hover disabled:opacity-60"
       >
         {{ loading ? "Memproses..." : "Sign In" }}
       </button>
 
-      <p
-        v-if="error"
-        class="rounded-xl bg-primary-tint px-4 py-2 text-sm text-ink"
-      >
-        {{ error }}
-      </p>
-
-      <p class="mt-4 text-center text-sm text-gray-600">
+      <p class="mt-1 text-center text-xs text-gray-600">
         Belum punya akun?
-        <RouterLink
-          to="/register"
-          class="font-medium hover:underline"
-        >
+        <RouterLink to="/register" class="font-medium hover:underline">
           Daftar sekarang
         </RouterLink>
       </p>
