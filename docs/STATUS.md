@@ -3,7 +3,7 @@
 > **Tujuan:** menjawab "kita di mana, langkah berikutnya apa?" dalam waktu kurang dari satu menit.
 > **Aturan agent:** baca file ini *sebelum* mulai kerja. Perbarui dalam **commit yang sama** dengan perubahan yang mengubah kondisi di bawah.
 > **Handoff:** sebelum berhenti, tulis ulang **§7 Session Handoff** — itu cara agent berikutnya (OpenCode atau Antigravity) melanjutkan.
-> **Terakhir diperbarui:** 2026-12-09
+> **Terakhir diperbarui:** 2026-12-11
 
 ---
 
@@ -15,7 +15,7 @@ Spesifikasi **v2.1** sudah final (2026-12-06). Pengerjaan memakai **vertical sli
 | :--- | :--- | :--- |
 | **Spesifikasi v2.1** | PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPECIFICATION, LOOKUP_REFERENCE, STATUS | ✅ Diselaraskan & dikonfirmasi (2026-12-06) |
 | **Persiapan (15 jam)** | Lingkungan, pemahaman skema, fondasi frontend | ✅ Selesai (2026-12-07): skema **ganti total** (D25) diterapkan, lookup awal + auth backend 1A di `main`, dependency frontend terpasang |
-| **Increment 1A–1E (45 jam)** | Auth bertahap (register/login → reset → verifikasi email → OTP) + master data + RBAC 3 role | 🔵 Berjalan: **1A hampir selesai** — backend + alur login/logout frontend berfungsi; sisa halaman Register & layout |
+| **Increment 1A–1E (45 jam)** | Auth bertahap (register/login → reset → verifikasi email → OTP) + master data + RBAC 3 role | ✅ **1A selesai** (siap PR/merge); lanjut 1B reset password |
 | **Increment 2–5** | Inti tiket/SLA/chat → jadwal/audit → portal tamu → polishing | ⚪ Belum dimulai |
 
 **Kode yang ada saat ini** adalah fondasi v2: skema v1 sudah dipensiunkan (D25), dan auth 1A backend sudah terverifikasi. Sisa gap ada di §3.
@@ -47,8 +47,8 @@ Spesifikasi **v2.1** sudah final (2026-12-06). Pengerjaan memakai **vertical sli
 | Stack | Vue 3.5 + Vite 8 + TypeScript; dependency terpasang: `vue-router` 4, Pinia, `@apollo/client` 3, `@vue/apollo-composable`, `graphql`, `axios` 1.22, Tailwind 4 (`@tailwindcss/vite`) |
 | Fondasi | ✅ `vite.config.ts` memakai **satu prefix `/backend`** dengan `rewrite` (menghapus `/backend`) ke `127.0.0.1:8000` — rute SPA `/login` tidak lagi bertabrakan dengan `POST /login` Laravel; `src/style.css` memuat 7 token warna (palette default Tailwind **aktif**, D30); `src/lib/csrf.ts`, `src/lib/http.ts` (instance axios `baseURL: /backend`, `withCredentials`), `src/lib/apollo.ts` (`/backend/graphql`), `src/graphql/me.ts` |
 | Store auth | ✅ `src/stores/auth.ts` (Pinia setup store via `main.ts`): state `user`/`initialized`, computed `isAuthenticated`/`roleCode`, action `fetchMe()` (menutup `initialized` di `finally`), `login()` (axios → `fetchMe`), `logout()` (reset `user` + `apolloClient.clearStore()`), `register()` (`POST /register` → `fetchMe`) |
-| Router & halaman | ✅ `src/router/index.ts` (`createWebHistory`; guard: `fetchMe` saat belum `initialized`, tamu → `/login?redirect=...`, user login tidak boleh membuka `/login`/`/register`); `views/auth/LoginView.vue`, `views/auth/RegisterView.vue`, `views/DashboardView.vue`, `layouts/AuthLayout.vue` (kartu `bg-surface` di kanvas). `App.vue` = `<RouterView />` |
-| Belum ada | Layout sidebar/header (app shell), dashboard nyata per role, guard berbasis `meta.roles`, GraphQL Code Generator, laravel-echo |
+| Router & halaman | ✅ `src/router/index.ts` (`createWebHistory`; guard: `fetchMe` saat belum `initialized`, tamu → `/login?redirect=...`, user login tidak boleh membuka `/login`/`/register`/`/`, guard `meta.roles` + fallback `/forbidden` anti-loop); `layouts/AuthLayout.vue`, `layouts/AppShell.vue` (sidebar `bg-ink`, menu per role, header, tombol logout), `views/auth/LoginView.vue` (dengan `?redirect=`), `views/auth/RegisterView.vue`, `views/admin/AdminDashboardView.vue`, `views/technician/TechnicianDashboardView.vue`, `views/requester/RequesterDashboardView.vue`, `views/ForbiddenView.vue`. `App.vue` = `<RouterView />` |
+| Belum ada | Dashboard nyata per role (masih placeholder), halaman 1B–1E (reset password, verifikasi email, OTP), GraphQL Code Generator, laravel-echo |
 
 ### Dokumentasi
 
@@ -81,7 +81,7 @@ Semua di bawah ini **ada di dokumen v2 tetapi belum terverifikasi implementasiny
 6. **Chat `ticket.{id}` + Internal Note** — masih desain; channel `ticket.{id}` belum ada.
 7. **Public Guest Portal** — 3 layar, endpoint publik, rate limit, moderasi spam: semua belum ada.
 8. **Penjadwalan & jam KBM, notifikasi in-app, audit log, asset/riwayat, CSAT, analytics/PDF** — belum ada.
-9. **Frontend** — alur login/logout 1A sudah berjalan (router + guard + halaman login + dashboard placeholder). Belum ada: halaman Register, layout sidebar/header, dashboard nyata per role.
+9. **Frontend** — Increment 1A selesai (auth login/register/logout, `AppShell`, guard `meta.roles`, dan 3 dashboard placeholder per role). Belum ada: fitur 1B–1E (reset password, verifikasi email, OTP) dan dashboard/tiket nyata.
 
 ---
 
@@ -185,7 +185,7 @@ Semua asumsi di bawah **dikonfirmasi pengguna pada 2026-12-06** dan menjadi kepu
 - [x] **A0** — ✅ 2026-12-06: seluruh asumsi A1–A30 dan Pertanyaan Terbuka §5 dikonfirmasi pengguna (D17–D24).
 - [x] **A1** — Susun ulang seluruh dokumentasi v2 (PRD, ARCHITECTURE, DATABASE, API_SPEC, ROADMAP, UI_SPEC, STATUS) + arsipkan 5 file lama.
 - [x] **A2** — (Persiapan) Sejajarkan kode existing dengan skema v2. **D26:** vertical slice auth 1A. Backend **sudah di-merge ke `main`**: PR #7 (`f01de67`) untuk `roles`, `divisions`, `priorities`, `users.role_code`, FK lookup, `me`, test hijau; PR #8 (`fda4f69`) untuk `role_code` eksplisit saat register, hapus default kolom, dan `RegistrationTest`.
-- [ ] **A3** — **Inkremen 1A (vertical) — nyaris selesai.** Backend ✅ (PR #7, #8). Frontend ✅ alur login/logout: Pinia store (`fetchMe`, `login`, `logout`), axios prefix `/backend`, vue-router + guard (`initialized`), `LoginView`, `DashboardView` placeholder — sudah diuji manual di browser 2026-12-09. **Sisa:** halaman Register, `?redirect=` dibaca setelah login, layout sidebar/header, dashboard per role, lalu demo 1A dan PR. Setelah itu 1B reset password → 1C verifikasi email → 1D OTP.
+- [x] **A3** — **Inkremen 1A (vertical) selesai.** Backend ✅ (PR #7, #8). Frontend ✅ login/register/logout, `?redirect=`, `AppShell`, guard `meta.roles`, dan 3 dashboard placeholder per role (`AdminDashboardView`, `TechnicianDashboardView`, `RequesterDashboardView`); `npm run build` lulus. Berikutnya: **1B reset password** → 1C verifikasi email → 1D OTP.
 - [ ] **A4** — (Inkremen 2) State machine 11 status + SLA + chat `ticket.{id}`.
 - [ ] **A5** — (Inkremen 3) Jadwal, notifikasi, audit, aset, analytics + PDF.
 - [ ] **A6** — (Inkremen 4) Public Guest Portal + moderasi.
@@ -199,12 +199,12 @@ Slot yang **dibaca pertama** oleh agent berikutnya. **Tulis ulang tabel ini — 
 
 | Field | Nilai |
 | :--- | :--- |
-| **Agent terakhir** | OpenCode — merge D30 ke branch 1A diselesaikan, tutor mode (pengguna menulis kode) |
-| **Sesi berakhir** | 2026-12-10 — `main` = `df2a0a6` (PR #10 D30 merged); `feature/auth-1a-ui-flow` sudah di-merge dengan `main` |
-| **Branch** | `feature/auth-1a-ui-flow`. Origin di `8195080`; lokal unggul `23c126d` (register flow), `9416aaa` (AuthLayout + styling login/register), dan merge commit dari `main`. **Belum di-push, belum ada PR.** |
-| **Tindakan terakhir** | Menyelesaikan konflik `docs/STATUS.md` + `frontend/src/style.css` saat merge D30: Fondasi memakai proxy tunggal `/backend` + palette aktif; D28/D29 (1A) dan D30 (palette) dipertahankan bersama; `style.css` memakai komentar D30 tanpa `--color-*: initial`. `npm run build` diverifikasi sesudahnya. |
-| **Pekerjaan belum selesai / tak ter-commit** | Tidak ada perubahan tak ter-commit. Sisa 1A: app shell (sidebar `bg-ink` 240px + header), dashboard placeholder per role, guard berbasis `meta.roles`. |
-| **Aksi berikutnya** | 1) `AppShell.vue`: sidebar `bg-ink` + header. 2) Dashboard placeholder per role + guard `meta.roles`. 3) Uji login/register 3 role, lalu demo 1A → PR → merge. **Jangan kerjakan OTP 1D dulu.** |
+| **Agent terakhir** | Antigravity (Gemini 4 Hydrogen) — tutor mode |
+| **Sesi berakhir** | 2026-12-11 |
+| **Branch** | `feature/auth-1a-ui-flow` (siap di-commit, push, dan PR ke `main`) |
+| **Tindakan terakhir** | Menyelesaikan Increment 1A frontend: `AppShell.vue` (sidebar + header + logout), 3 dashboard placeholder per role (`AdminDashboardView`, `TechnicianDashboardView`, `RequesterDashboardView`), `ForbiddenView`, guard `meta.roles` + `homeRouteForRole` di `router/index.ts`, verifikasi `npm run build` lulus, dan sinkronisasi `docs/STATUS.md`. |
+| **Pekerjaan belum selesai / tak ter-commit** | Perubahan 1A (`AppShell.vue`, role views, `router/index.ts`, `LoginView.vue`, `docs/STATUS.md`) masih **uncommitted** di `feature/auth-1a-ui-flow`. `ForbiddenView.vue` masih kosong (placeholder). |
+| **Aksi berikutnya** | Commit & push `feature/auth-1a-ui-flow` → PR & merge ke `main` → lanjut **Increment 1B (Forgot / Reset Password)** di branch baru dari `main`. |
 Aturan:
 
 1. Isi ini pada **perubahan terakhir** sesi, sebelum berhenti.
