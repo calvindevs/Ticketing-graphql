@@ -19,15 +19,15 @@ const menuByRole: Record<string, { label: string; to: string }[]> = {
 
 <template>
   <div class="flex min-h-screen bg-canvas text-ink">
-    <aside class="flex w-56 shrink-0 flex-col bg-ink text-surface p-4">
+    <aside class="flex w-56 shrink-0 flex-col bg-ink text-surface p-2">
       <!-- logo dan judul -->
-      <div class="flex items-center gap-3 px-2 py-3">
+      <div class="flex items-center gap-2 px-2 py-3">
         <div
-          class="flex h-7 w-7 items-center justify-center rounded-lg bg-surface text-ink font-bold"
+          class="flex h-6 w-6 items-center justify-center rounded-md bg-surface text-ink font-bold"
         >
           T
         </div>
-        <h2 class="text-base font-semibold tracking-tight">
+        <h2 class="text-sm font-semibold tracking-tight">
           Ticketing Support
         </h2>
       </div>
@@ -38,7 +38,7 @@ const menuByRole: Record<string, { label: string; to: string }[]> = {
           :key="menu.to"
           :to="menu.to"
           active-class="bg-primary text-surface"
-          class="block rounded-xl px-4 py-2 text-base font-medium text-surface/90 hover:bg-primary-hover hover:text-surface"
+          class="block rounded-md px-4 py-2 text-base font-medium text-surface/90 hover:bg-primary-hover hover:text-surface"
         >
           <span>{{ menu.label }}</span>
         </RouterLink>
@@ -91,7 +91,7 @@ const menuByRole: Record<string, { label: string; to: string }[]> = {
           <p v-if="subtitle" class="text-xs text-ink/60">{{ subtitle }}</p>
         </div>
         <span
-          class="rounded-lg bg-primary-tint px-3 py-1 text-xs font-medium text-primary"
+          class="rounded-md px-3 py-1 text-xs font-medium text-primary"
         >
           {{ roleCode }}
         </span>
